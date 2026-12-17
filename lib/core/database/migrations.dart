@@ -7,10 +7,11 @@ import 'package:sqflite/sqflite.dart';
 /// - Migrations must keep every existing row. No DROP TABLE on user data.
 /// - Bump [DatabaseMigrations.latestVersion] when adding a step.
 abstract final class DatabaseMigrations {
-  static const int latestVersion = 1;
+  static const int latestVersion = 2;
 
   static final Map<int, Future<void> Function(DatabaseExecutor db)> _steps = {
     1: _v1InitialSchema,
+    2: _v2Ebooks,
   };
 
   /// Builds a fresh database by running every migration in order.
@@ -83,6 +84,28 @@ abstract final class DatabaseMigrations {
       CREATE TABLE settings (
         key TEXT PRIMARY KEY NOT NULL,
         value TEXT
+      )
+    ''');
+  }
+
+  /// v1.1.0: downloaded free ebooks. Each belongs to a book in the library;
+  /// deleting the book removes its ebook row (the file is removed by the
+  /// app). Existing books are untouched.
+  static Future<void> _v2Ebooks(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE ebooks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        book_id INTEGER NOT NULL UNIQUE
+          REFERENCES books (id) ON DELETE CASCADE,
+        source TEXT NOT NULL,
+        source_id TEXT NOT NULL,
+        file_path TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        position INTEGER NOT NULL DEFAULT 0 CHECK (position >= 0),
+        total_pages INTEGER NOT NULL DEFAULT 0 CHECK (total_pages >= 0),
+        downloaded_at TEXT NOT NULL,
+        last_opened_at TEXT,
+        UNIQUE (source, source_id)
       )
     ''');
   }

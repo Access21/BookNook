@@ -8,6 +8,7 @@ import '../../../shared/models/book.dart';
 import '../../../shared/models/reading_status.dart';
 import '../../../shared/widgets/book_cover.dart';
 import '../../../shared/widgets/common.dart';
+import '../../ebooks/presentation/ebook_widgets.dart';
 import '../domain/book_rules.dart';
 import '../library_providers.dart';
 import 'book_dialogs.dart';
@@ -253,6 +254,7 @@ class _BookDetails extends ConsumerWidget {
                         _run(context, () => actions.setRating(book, rating)),
                   ),
                   const SizedBox(height: AppSpacing.xl),
+                  EbookBookCard(book: book),
                   _ProgressCard(book: book),
                   const SizedBox(height: AppSpacing.lg),
                   _DatesCard(book: book),

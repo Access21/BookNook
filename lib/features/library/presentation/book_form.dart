@@ -23,12 +23,26 @@ class BookForm extends ConsumerStatefulWidget {
   const BookForm({
     super.key,
     this.initial,
+    this.prefill,
+    this.temporaryCoverPath,
+    this.header,
     required this.submitLabel,
     required this.onSaved,
   });
 
   /// The book being edited, or null to add a new one.
   final Book? initial;
+
+  /// Values for a new book, for example from an online search. Ignored when
+  /// [initial] is set.
+  final Book? prefill;
+
+  /// A cover downloaded for [prefill]. It is deleted again if the reader
+  /// leaves without saving or picks another cover.
+  final String? temporaryCoverPath;
+
+  /// Shown above the form fields (for example online search shortcuts).
+  final Widget? header;
   final String submitLabel;
   final void Function(Book saved) onSaved;
 
@@ -79,7 +93,11 @@ class _BookFormState extends ConsumerState<BookForm> {
   void initState() {
     super.initState();
     _coverStorage = ref.read(coverStorageProvider);
-    final book = widget.initial ?? Book.create(title: '');
+    final book = widget.initial ?? widget.prefill ?? Book.create(title: '');
+    final temporaryCover = widget.temporaryCoverPath;
+    if (widget.initial == null && temporaryCover != null) {
+      _importedCovers.add(temporaryCover);
+    }
     _base = book;
     String number(int value) => value > 0 ? '$value' : '';
     _title = TextEditingController(text: book.title);
@@ -442,6 +460,10 @@ class _BookFormState extends ConsumerState<BookForm> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (widget.header != null) ...[
+                        widget.header!,
+                        const SizedBox(height: AppSpacing.xl),
+                      ],
                       _buildBasics(),
                       _label('Format'),
                       SegmentedButton<BookFormat>(

@@ -4,6 +4,7 @@ import '../../core/database/database_providers.dart';
 import '../../shared/models/book.dart';
 import '../../shared/models/book_format.dart';
 import '../../shared/models/reading_status.dart';
+import '../ebooks/ebook_providers.dart';
 import '../settings/data/settings_store.dart';
 import '../settings/settings_providers.dart';
 import 'data/book_repository.dart';
@@ -181,10 +182,15 @@ class BookActions extends Notifier<void> {
     _changed();
   }
 
-  /// Deletes the book and its stored cover image.
+  /// Deletes the book, its stored cover image and any downloaded ebook.
   Future<void> delete(Book book) async {
-    await _repository.delete(_idOf(book));
+    final id = _idOf(book);
+    final ebook = await ref.read(ebookRepositoryProvider).forBook(id);
+    await _repository.delete(id);
     await ref.read(coverStorageProvider).delete(book.coverPath);
+    if (ebook != null) {
+      await ref.read(ebookFilesProvider).delete(ebook.filePath);
+    }
     _changed();
   }
 

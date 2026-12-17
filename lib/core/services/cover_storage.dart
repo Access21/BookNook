@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
@@ -43,6 +44,17 @@ class CoverStorage {
     }
     final relativePath = p.join(folderName, '${generateUuid()}$extension');
     await source.copy(p.join(documentsPath, relativePath));
+    return relativePath;
+  }
+
+  /// Saves downloaded image bytes into the covers folder and returns the
+  /// relative path.
+  Future<String> saveBytes(Uint8List bytes, {String extension = '.jpg'}) async {
+    await Directory(_coversPath).create(recursive: true);
+    final relativePath = p.join(folderName, '${generateUuid()}$extension');
+    await File(
+      p.join(documentsPath, relativePath),
+    ).writeAsBytes(bytes, flush: true);
     return relativePath;
   }
 

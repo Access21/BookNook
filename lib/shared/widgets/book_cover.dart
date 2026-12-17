@@ -154,3 +154,73 @@ class GeneratedCover extends StatelessWidget {
     );
   }
 }
+
+/// A cover loaded from the internet (search results, free ebooks), with the
+/// generated cover as a fallback while offline or when there is no image.
+class NetworkCover extends StatelessWidget {
+  const NetworkCover({
+    super.key,
+    required this.url,
+    required this.title,
+    this.author = '',
+    required this.width,
+    this.height,
+    this.borderRadius = AppRadii.cover,
+  });
+
+  final String? url;
+  final String title;
+  final String author;
+  final double width;
+  final double? height;
+  final BorderRadius borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    final coverHeight = height ?? width * 1.5;
+    final fallback = GeneratedCover(
+      title: title,
+      author: author,
+      width: width,
+      height: coverHeight,
+    );
+    final link = url;
+    final Widget image = link == null
+        ? fallback
+        : Image.network(
+            link,
+            width: width,
+            height: coverHeight,
+            fit: BoxFit.cover,
+            cacheWidth: (width * MediaQuery.devicePixelRatioOf(context))
+                .round(),
+            errorBuilder: (context, error, stackTrace) => fallback,
+            loadingBuilder: (context, child, progress) => progress == null
+                ? child
+                : SizedBox(
+                    width: width,
+                    height: coverHeight,
+                    child: const ColoredBox(color: AppColors.softPink),
+                  ),
+          );
+    return Semantics(
+      label: 'Cover of $title',
+      image: true,
+      child: Container(
+        width: width,
+        height: coverHeight,
+        decoration: BoxDecoration(
+          borderRadius: borderRadius,
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.text.withValues(alpha: 0.16),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: ClipRRect(borderRadius: borderRadius, child: image),
+      ),
+    );
+  }
+}

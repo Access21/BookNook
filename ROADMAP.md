@@ -12,25 +12,29 @@ Status key: ✅ done · 🔜 next · ⏳ planned
 - ✅ Manual book entry and editing
 - ⏳ Custom categories and collections (moved to Phase 5)
 
-## Phase 2 — Reading Management 🔜 (v1.1.0)
+## Online search, scanner and free ebooks ✅ (v1.1.0, brought forward from Phase 4)
+- ✅ Google Books and Open Library search by title, author or ISBN, merged results
+- ✅ Automatic details and cover download, with manual correction before saving
+- ✅ Camera ISBN barcode scanner (camera requested only when used), manual ISBN fallback
+- ✅ Free public-domain ebooks from Project Gutenberg: browse, search, download, read in-app
+- ✅ Home: Your ebooks and Free classics
+- ⏳ Migrate `package:flutter/material.dart` imports to `package:material_ui` (Flutter 3.47+)
+
+## Phase 2 — Reading Management 🔜 (v1.2.0)
 - Reading sessions (start/end time, duration, pages read) and a reading timer
 - Reading history records, so rereading a book keeps every previous read
 - Session-based progress, so statistics never double-count pages
 - Estimated completion date from reading pace
 - Database migration v2: `reading_records` and `reading_sessions`, backfilled from existing books
 
-## Phase 3 — Statistics and Goals ⏳ (v1.2.0)
+## Phase 3 — Statistics and Goals ⏳ (v1.3.0)
 - Pages and time read today, this week, this month and this year
 - Reading streaks (current and longest), calendar and heatmap
 - Date filters: today, week, month, year, all time, custom range
 - Goals: daily pages and minutes, weekly, monthly and yearly books, with history and milestones
 - Optional reminders
 
-## Phase 4 — Online Integration ⏳ (v1.3.0)
-- Google Books and Open Library search by title, author or ISBN
-- Camera ISBN barcode scanner (camera permission requested only when used)
-- Automatic covers and details, with manual correction
-- Graceful offline and API-failure handling; INTERNET permission added
+## Phase 4 — Online Integration ✅ (done early in v1.1.0, see above)
 
 ## Phase 5 — Personalization and Backup ⏳ (v1.4.0)
 - Notes and quotes with page references, search and export

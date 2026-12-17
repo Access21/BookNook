@@ -1,9 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!--
-      BookNook works fully offline in v1.0.0, so no permissions are requested.
-      Phase 4 (online search, ISBN scanner) will add INTERNET and request the
-      camera only at the moment the scanner is opened.
+      Internet is used only for online book search, cover downloads and free
+      ebooks. The camera permission comes from the barcode scanner plugin and
+      is only requested when the reader opens the scanner.
     -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="BookNook"
         android:name="${applicationName}"

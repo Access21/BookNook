@@ -27,6 +27,20 @@ CHANGELOG.md before changing anything.
   Never show hard-coded or sample numbers.
 - No `StateProvider`/`StateNotifier` (legacy in Riverpod 3); use `Notifier`.
 
+## Online features
+
+- All HTTP goes through `httpClientProvider` and `Network` (lib/core/services/
+  network.dart), which turn failures into friendly `NetworkException`s.
+  Tests use `MockClient` from package:http/testing.dart.
+- No API keys or secrets in the app. Send only what the reader typed or
+  scanned, never library data.
+- Online features must fail gracefully offline; core features never need the
+  internet. Providers that hit the network should return an error value
+  instead of throwing (see `popularEbooksProvider`), so Riverpod doesn't
+  retry endlessly.
+- Free ebooks must be public domain (Project Gutenberg via Gutendex with
+  `copyright=false`). Never add sources of copyrighted ebooks.
+
 ## Database rules
 
 - Schema changes go in `lib/core/database/migrations.dart` as a **new**

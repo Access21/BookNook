@@ -4,6 +4,25 @@ All notable changes to BookNook are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-17
+
+Build 2. Online search, barcode scanning and free ebooks.
+
+### Added
+- **Search online**: find books on Google Books and Open Library by title, author or ISBN. Results from both are merged and duplicates combined. Choosing one opens the add form already filled in (details plus a downloaded cover), and every field can still be corrected before saving.
+- **Scan ISBN barcode** with the camera. The permission is asked only when the scanner opens, and the ISBN can also be typed in. Scanned books are looked up online; if nothing is found, the form opens with the ISBN filled in.
+- **Free ebooks**: browse and search Project Gutenberg's public-domain classics (via Gutendex), download one with a progress bar, and it is added to the library as an eBook.
+- **In-app reader** for downloaded ebooks: swipe or use the arrow keys to turn pages, adjustable text size, and the place is remembered. Reading updates the book's progress automatically and offers to mark it completed at the end.
+- **Home**: "Your ebooks" (downloaded, with progress) and "Free classics" (popular downloads, with a Browse all link).
+- **Book details**: a card to open a downloaded ebook or remove the download (the book and its history are kept).
+- The Add Book tab starts with Search online, Scan barcode and Free ebooks shortcuts.
+- Tests for the search parsers and merging, downloads, cover detection, ebook catalog parsing, text paging, the ebooks table and the v1→v2 migration.
+
+### Changed
+- Database version 2 adds an `ebooks` table. Existing books are untouched.
+- Deleting a book also deletes its downloaded ebook file.
+- The app now uses the internet (only for search, covers and free ebooks) and the camera (only in the scanner). The privacy page explains both.
+
 ## [1.0.0] - 2026-12-17
 
 Build 1. Phase 1 (Foundation).

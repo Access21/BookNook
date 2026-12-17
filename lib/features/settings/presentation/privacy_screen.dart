@@ -20,10 +20,19 @@ class PrivacyScreen extends StatelessWidget {
       'BookNook has no sign-up, no ads, no analytics and no trackers.',
     ),
     (
-      Icons.wifi_off_rounded,
-      'Works offline',
-      'This version never connects to the internet. Future online book '
-          'search will only send what you type into the search box.',
+      Icons.wifi_rounded,
+      'Online only for finding books',
+      'Your library works fully offline. The internet is used only to search '
+          'Google Books and Open Library, download covers, and browse and '
+          'download free ebooks from Project Gutenberg (through Gutendex). '
+          'Only your search words or a scanned ISBN are sent, never your '
+          'library.',
+    ),
+    (
+      Icons.qr_code_scanner_rounded,
+      'Camera only for scanning',
+      'The camera is asked for only when you open the barcode scanner, and '
+          'it only looks for ISBN barcodes. No photos are taken or kept.',
     ),
     (
       Icons.photo_library_outlined,

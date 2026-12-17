@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 abstract final class SettingKeys {
   static const String profileName = 'profile_name';
   static const String libraryViewMode = 'library_view_mode';
+  static const String readerFontSize = 'reader_font_size';
 }
 
 /// Simple key-value settings storage.

@@ -2,22 +2,22 @@
 
 | | |
 |---|---|
-| Version | **1.0.0** |
-| Android build number | **1** |
+| Version | **1.1.0** |
+| Android build number | **2** |
 | Release date | 2026-12-17 |
 | Application ID | `com.access21.booknook` |
-| Phase | Phase 1 — Foundation |
+| Phase | Phase 1 + online search, scanner and free ebooks (Phase 4 early) |
 
 ## Where the version lives
 
 Every update, including small fixes, bumps the version and the build number
 in all of these places at once:
 
-1. `pubspec.yaml`: `version: 1.0.0+1`
+1. `pubspec.yaml`: `version: 1.1.0+2`
 2. `lib/core/constants/app_info.dart`: `AppInfo.version` and `AppInfo.buildNumber`
 3. This file
 4. `CHANGELOG.md`: a new `## [x.y.z]` entry
-5. APK file names, which CI builds from `pubspec.yaml` (for example `BookNook-v1.0.0-arm64.apk`)
+5. APK file names, which CI builds from `pubspec.yaml` (for example `BookNook-v1.1.0-arm64.apk`)
 
 `test/version_sync_test.dart` fails CI if these disagree.
 

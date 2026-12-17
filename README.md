@@ -9,10 +9,17 @@ BookNook is a cozy, offline-first personal book tracker for Android phones and
 tablets, built with Flutter. It keeps your library, reading progress, dates
 and statistics on your device, with no account and no subscription.
 
-**Current version:** 1.0.0 (build 1), Phase 1: Foundation. See
+**Current version:** 1.1.0 (build 2). See
 [CHANGELOG.md](CHANGELOG.md) and [ROADMAP.md](ROADMAP.md).
 
-## Features in 1.0.0
+## Features
+
+- **Find books online:** search Google Books and Open Library by title,
+  author or ISBN, or scan the barcode with the camera. Details and cover are
+  filled in, and you can correct anything before saving.
+- **Free ebooks:** browse and download public-domain classics from Project
+  Gutenberg and read them in BookNook's paged reader. Progress updates
+  itself, and "Your ebooks" and "Free classics" appear on Home.
 
 - **Home dashboard** from your real data: books by status, continue reading,
   pages read, books finished this month and year, a 6-month chart, recently
@@ -42,6 +49,7 @@ and statistics on your device, with no account and no subscription.
 | State management | Riverpod 3 |
 | Database | SQLite via `sqflite`, versioned migrations |
 | Images | `image_picker` (Android photo picker, no permissions needed) |
+| Online | `http` (Google Books, Open Library, Gutendex), `mobile_scanner` (ISBN barcodes) |
 | CI/CD | GitHub Actions (Java 21, Gradle files generated from Flutter's template) |
 
 ## Project structure
@@ -58,7 +66,9 @@ lib/
     utils/                  Dates, ISBN, ids, text helpers
   features/
     dashboard/              Home screen
+    ebooks/                 Free ebooks: catalog, downloads, reader
     library/                Books: data, business rules, providers, screens
+    search/                 Online search and ISBN scanner
     statistics/             Stats queries, models and screen
     settings/               Settings store, profile, changelog, privacy
   shared/
@@ -125,8 +135,11 @@ commit keystores or passwords. `.gitignore` blocks them.
 
 ## Privacy
 
-All data stays on the device. BookNook 1.0.0 requests no permissions and makes
-no network connections.
+All library data stays on the device; there is no account and no tracking.
+The internet is used only to search Google Books and Open Library, download
+covers, and browse/download Project Gutenberg ebooks (through gutendex.com).
+Only search words or a scanned ISBN are sent. The camera is requested only
+when the barcode scanner is opened.
 
 ## License
 

@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:booknook/app/app.dart';
 import 'package:booknook/core/database/database_providers.dart';
 import 'package:booknook/core/services/cover_storage.dart';
+import 'package:booknook/features/ebooks/domain/ebook_record.dart';
+import 'package:booknook/features/ebooks/domain/free_ebook.dart';
+import 'package:booknook/features/ebooks/ebook_providers.dart';
 import 'package:booknook/features/library/library_providers.dart';
 import 'package:booknook/features/settings/data/settings_store.dart';
 import 'package:booknook/features/settings/settings_providers.dart';
@@ -17,7 +20,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'helpers/test_database.dart';
 
 /// Runs the real app UI with an empty library and no database.
-Widget buildApp({Map<String, String>? settings}) {
+Widget buildApp({
+  Map<String, String>? settings,
+  List<FreeEbook> catalog = const [],
+}) {
   return ProviderScope(
     overrides: [
       settingsStoreProvider.overrideWithValue(InMemorySettingsStore(settings)),
@@ -32,6 +38,11 @@ Widget buildApp({Map<String, String>? settings}) {
       ),
       libraryBooksProvider.overrideWith((ref) async => <Book>[]),
       genresProvider.overrideWith((ref) async => <String>[]),
+      popularEbooksProvider.overrideWith(
+        (ref) async => EbookCatalog(books: catalog),
+      ),
+      downloadedEbooksProvider.overrideWith((ref) async => <DownloadedEbook>[]),
+      downloadedEbookIdsProvider.overrideWith((ref) async => <String>{}),
     ],
     child: const BookNookApp(),
   );
@@ -74,6 +85,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Add a book'), findsWidgets);
     expect(find.text('Title *'), findsOneWidget);
+    expect(find.text('Search online'), findsOneWidget);
+    expect(find.text('Scan barcode'), findsOneWidget);
+    expect(find.text('Free ebooks'), findsOneWidget);
 
     await tester.tap(navLabel('Statistics'));
     await tester.pumpAndSettle();
@@ -86,6 +100,26 @@ void main() {
     await tester.tap(navLabel('Home'));
     await tester.pumpAndSettle();
     expect(find.text('Your nook is waiting'), findsOneWidget);
+  });
+
+  testWidgets('home shows free classics to download', (tester) async {
+    usePhoneScreen(tester);
+    await tester.pumpWidget(
+      buildApp(
+        catalog: const [
+          FreeEbook(
+            id: 1342,
+            title: 'Pride and Prejudice',
+            authors: ['Jane Austen'],
+            textUrl: 'https://example.com/1342.txt',
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Free classics'), findsOneWidget);
+    expect(find.text('Pride and Prejudice'), findsWidgets);
   });
 
   testWidgets('the add form requires a title', (tester) async {

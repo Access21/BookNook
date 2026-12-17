@@ -13,6 +13,7 @@ import '../../../shared/widgets/app_logo.dart';
 import '../../../shared/widgets/book_cover.dart';
 import '../../../shared/widgets/charts.dart';
 import '../../../shared/widgets/common.dart';
+import '../../ebooks/presentation/ebook_widgets.dart';
 import '../../library/domain/book_rules.dart';
 import '../../library/library_providers.dart';
 import '../../library/presentation/book_dialogs.dart';
@@ -88,8 +89,9 @@ class _Dashboard extends ConsumerWidget {
                       ),
                     ),
                   ),
-                )
-              else ...[
+                ),
+              if (stats.isEmpty) const FreeClassicsSection(),
+              if (!stats.isEmpty) ...[
                 SectionHeader(
                   title: 'Continue reading',
                   actionLabel: stats.currentlyReading.isEmpty
@@ -125,8 +127,10 @@ class _Dashboard extends ConsumerWidget {
                   )
                 else
                   _ContinueReading(books: stats.currentlyReading),
+                const YourEbooksSection(),
                 const SectionHeader(title: 'Your library'),
                 _StatusGrid(stats: stats, onTap: (s) => _openLibrary(ref, s)),
+                const FreeClassicsSection(),
                 const SectionHeader(title: 'Highlights'),
                 ResponsiveGrid(
                   minTileWidth: 150,
