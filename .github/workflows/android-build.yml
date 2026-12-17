@@ -1,0 +1,104 @@
+name: Android build
+
+# 1. If a BookNook ZIP was uploaded to the top of the repo, apply it.
+# 2. Check (format, analyze, test) and build the APKs.
+# 3. A tag like v1.0.0 also publishes a GitHub Release.
+# The real work is in tool/ci/*.sh, which update with the code.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply uploaded ZIP
+        id: zip
+        if: github.ref == 'refs/heads/main'
+        run: |
+          ZIP=$(ls -t ./*.zip 2>/dev/null | head -n 1 || true)
+          if [ -z "$ZIP" ]; then echo "No ZIP uploaded."; exit 0; fi
+          mkdir -p "$RUNNER_TEMP/up"
+          unzip -q -o "$ZIP" -d "$RUNNER_TEMP/up" -x '__MACOSX/*'
+          PUB=$(find "$RUNNER_TEMP/up" -maxdepth 3 -name pubspec.yaml | head -n 1)
+          if [ -z "$PUB" ] || ! grep -q '^name: booknook' "$PUB"; then
+            echo "::error::$ZIP is not the BookNook project."; exit 1
+          fi
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github -exec rm -rf {} +
+          rsync -a --exclude .git --exclude .github "$(dirname "$PUB")/" ./
+          echo "applied=true" >> "$GITHUB_OUTPUT"
+
+      - name: Check the project is here
+        run: |
+          if [ ! -f pubspec.yaml ]; then
+            echo "::error::Upload the BookNook ZIP to the top of the repository first."; exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Format and commit the uploaded code
+        if: steps.zip.outputs.applied == 'true'
+        run: |
+          flutter pub get
+          dart format .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || {
+            git commit -q -m "Apply uploaded BookNook $(grep -m1 '^version:' pubspec.yaml)"
+            git push
+          }
+
+      - name: Format, analyze and test
+        id: checks
+        continue-on-error: true
+        run: bash tool/ci/checks.sh
+
+      - name: Build APKs
+        id: apk
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash tool/ci/build_apks.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BookNook-v${{ steps.apk.outputs.version }}-APKs
+          path: dist/*.apk
+          if-no-files-found: error
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v') && steps.checks.outcome == 'success'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.apk
+          generate_release_notes: true
+
+      - name: Report failed checks
+        if: steps.checks.outcome == 'failure'
+        run: |
+          echo "::error::APKs were built, but format/analyze/test failed. Open the 'Format, analyze and test' step for details."
+          exit 1
