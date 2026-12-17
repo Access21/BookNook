@@ -32,7 +32,7 @@ jobs:
           ZIP=$(ls -t ./*.zip 2>/dev/null | head -n 1 || true)
           if [ -z "$ZIP" ]; then echo "No ZIP uploaded."; exit 0; fi
           mkdir -p "$RUNNER_TEMP/up"
-          unzip -q -o "$ZIP" -d "$RUNNER_TEMP/up" -x '__MACOSX/*'
+          unzip -q -o "$ZIP" -d "$RUNNER_TEMP/up"
           PUB=$(find "$RUNNER_TEMP/up" -maxdepth 3 -name pubspec.yaml | head -n 1)
           if [ -z "$PUB" ] || ! grep -q '^name: booknook' "$PUB"; then
             echo "::error::$ZIP is not the BookNook project."; exit 1
