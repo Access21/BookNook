@@ -78,6 +78,29 @@ void main() {
       expect(book.downloadCount, 50000);
     });
 
+    test('a page knows how many pages there are, up to 10', () {
+      final page = EbookCatalog.fromGutendex({
+        ..._gutendexPage,
+        'count': 70000,
+      }, page: 3);
+      expect(page.page, 3);
+      expect(page.pageCount, EbookCatalog.maxPages);
+      expect(
+        EbookCatalog.fromGutendex({
+          'count': 40,
+          'results': [],
+        }, page: 1).pageCount,
+        2,
+      );
+      expect(
+        EbookCatalog.fromGutendex({
+          'count': 0,
+          'results': [],
+        }, page: 1).pageCount,
+        1,
+      );
+    });
+
     test('author names read naturally', () {
       expect(FreeEbook.displayName('Austen, Jane'), 'Jane Austen');
       expect(
@@ -188,6 +211,44 @@ void main() {
 
         await books.delete(book.id!);
         expect(await ebooks.forBook(book.id!), isNull);
+      },
+    );
+
+    test(
+      'a linked book without a file is not listed until downloaded',
+      () async {
+        final books = BookRepository(db, clock: () => testNow);
+        final ebooks = EbookRepository(db);
+        final book = await books.insert(testBook('Rated first'));
+        final link = await ebooks.insert(
+          EbookRecord(
+            bookId: book.id!,
+            source: FreeEbook.source,
+            sourceId: '84',
+            filePath: '',
+            downloadedAt: testNow,
+          ),
+        );
+        expect(link.isDownloaded, isFalse);
+        expect(await ebooks.downloaded(), isEmpty);
+        expect(await ebooks.downloadedSourceIds(FreeEbook.source), isEmpty);
+
+        await ebooks.updateFile(
+          link.id!,
+          filePath: 'ebooks/pg84.txt',
+          sizeBytes: 400000,
+          totalPages: 120,
+          downloadedAt: testNow,
+        );
+        final downloaded = await ebooks.downloaded();
+        expect(downloaded.single.ebook.isDownloaded, isTrue);
+        expect(downloaded.single.ebook.totalPages, 120);
+
+        await ebooks.clearFile(link.id!);
+        final cleared = await ebooks.bySource(FreeEbook.source, '84');
+        expect(cleared, isNotNull);
+        expect(cleared!.isDownloaded, isFalse);
+        expect(await ebooks.downloaded(), isEmpty);
       },
     );
 

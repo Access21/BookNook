@@ -1,10 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:booknook/app/app.dart';
 import 'package:booknook/core/database/database_providers.dart';
 import 'package:booknook/core/services/cover_storage.dart';
+import 'package:booknook/core/services/network.dart';
 import 'package:booknook/features/ebooks/domain/ebook_record.dart';
-import 'package:booknook/features/ebooks/domain/free_ebook.dart';
 import 'package:booknook/features/ebooks/ebook_providers.dart';
 import 'package:booknook/features/library/library_providers.dart';
 import 'package:booknook/features/settings/data/settings_store.dart';
@@ -16,14 +17,39 @@ import 'package:booknook/shared/widgets/common.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'helpers/test_database.dart';
 
+const _catalogJson = {
+  'count': 100,
+  'results': [
+    {
+      'id': 1342,
+      'title': 'Pride and Prejudice',
+      'authors': [
+        {'name': 'Austen, Jane'},
+      ],
+      'languages': ['en'],
+      'subjects': ['Courtship -- Fiction'],
+      'formats': {'text/plain; charset=utf-8': 'https://example.com/1342.txt'},
+      'download_count': 1000,
+    },
+  ],
+};
+
+/// Answers every catalog request with one page of [_catalogJson].
+http.Client _catalogClient() => MockClient(
+  (request) async => http.Response(
+    jsonEncode(_catalogJson),
+    200,
+    headers: {'content-type': 'application/json'},
+  ),
+);
+
 /// Runs the real app UI with an empty library and no database.
-Widget buildApp({
-  Map<String, String>? settings,
-  List<FreeEbook> catalog = const [],
-}) {
+Widget buildApp({Map<String, String>? settings}) {
   return ProviderScope(
     overrides: [
       settingsStoreProvider.overrideWithValue(InMemorySettingsStore(settings)),
@@ -38,9 +64,8 @@ Widget buildApp({
       ),
       libraryBooksProvider.overrideWith((ref) async => <Book>[]),
       genresProvider.overrideWith((ref) async => <String>[]),
-      popularEbooksProvider.overrideWith(
-        (ref) async => EbookCatalog(books: catalog),
-      ),
+      httpClientProvider.overrideWithValue(_catalogClient()),
+      catalogBookProvider.overrideWith((ref, sourceId) async => null),
       downloadedEbooksProvider.overrideWith((ref) async => <DownloadedEbook>[]),
       downloadedEbookIdsProvider.overrideWith((ref) async => <String>{}),
     ],
@@ -58,7 +83,7 @@ Finder navLabel(String label) =>
     find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
 
 void main() {
-  testWidgets('home shows a friendly empty state and the user name', (
+  testWidgets('home shows free classics with paging, and my reading', (
     tester,
   ) async {
     usePhoneScreen(tester);
@@ -67,9 +92,38 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Your nook is waiting'), findsOneWidget);
     expect(find.textContaining('Jii'), findsOneWidget);
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('Most popular'), findsOneWidget);
+    expect(find.text('Pride and Prejudice'), findsWidgets);
+    expect(find.text('Page 1 of 4'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Next page'));
+    await tester.pumpAndSettle();
+    expect(find.text('Page 2 of 4'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('First page'));
+    await tester.pumpAndSettle();
+    expect(find.text('Page 1 of 4'), findsOneWidget);
+
+    await tester.tap(find.text('My reading'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your nook is waiting'), findsOneWidget);
+  });
+
+  testWidgets('a free classic opens with rating, comment and start reading', (
+    tester,
+  ) async {
+    usePhoneScreen(tester);
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Pride and Prejudice').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Start reading'), findsOneWidget);
+    expect(find.text('Your rating'), findsOneWidget);
+    expect(find.text('Your comment'), findsOneWidget);
+    expect(find.text('Save comment'), findsOneWidget);
   });
 
   testWidgets('all five sections open from the navigation bar', (tester) async {
@@ -99,27 +153,7 @@ void main() {
 
     await tester.tap(navLabel('Home'));
     await tester.pumpAndSettle();
-    expect(find.text('Your nook is waiting'), findsOneWidget);
-  });
-
-  testWidgets('home shows free classics to download', (tester) async {
-    usePhoneScreen(tester);
-    await tester.pumpWidget(
-      buildApp(
-        catalog: const [
-          FreeEbook(
-            id: 1342,
-            title: 'Pride and Prejudice',
-            authors: ['Jane Austen'],
-            textUrl: 'https://example.com/1342.txt',
-          ),
-        ],
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Free classics'), findsOneWidget);
-    expect(find.text('Pride and Prejudice'), findsWidgets);
+    expect(find.text('Most popular'), findsOneWidget);
   });
 
   testWidgets('the add form requires a title', (tester) async {

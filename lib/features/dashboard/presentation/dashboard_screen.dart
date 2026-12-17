@@ -14,6 +14,7 @@ import '../../../shared/widgets/book_cover.dart';
 import '../../../shared/widgets/charts.dart';
 import '../../../shared/widgets/common.dart';
 import '../../ebooks/presentation/ebook_widgets.dart';
+import '../../ebooks/presentation/free_ebooks_browser.dart';
 import '../../library/domain/book_rules.dart';
 import '../../library/library_providers.dart';
 import '../../library/presentation/book_dialogs.dart';
@@ -22,26 +23,96 @@ import '../../settings/settings_providers.dart';
 import '../../statistics/domain/reading_stats.dart';
 import '../../statistics/statistics_providers.dart';
 
-/// Home: a calm overview of the reader's library, from real data only.
+/// Which part of Home is showing.
+enum HomeView { freeClassics, myReading }
+
+class HomeViewController extends Notifier<HomeView> {
+  @override
+  HomeView build() => HomeView.freeClassics;
+
+  void select(HomeView view) => state = view;
+}
+
+final homeViewProvider = NotifierProvider<HomeViewController, HomeView>(
+  HomeViewController.new,
+);
+
+/// Home: browse free classics (the default) or see your own reading
+/// dashboard, built from real data only.
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final stats = ref.watch(dashboardStatsProvider);
+    final view = ref.watch(homeViewProvider);
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: stats.when(
-          skipLoadingOnReload: true,
-          loading: () => const LoadingView(label: 'Loading your dashboard'),
-          error: (error, _) => ErrorView(
-            message: 'Your dashboard could not be loaded.',
-            onRetry: () => ref.invalidate(dashboardStatsProvider),
-          ),
-          data: (data) => _Dashboard(stats: data),
+        child: Column(
+          children: [
+            ContentFrame(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                  AppSpacing.sm,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const _Greeting(),
+                    const SizedBox(height: AppSpacing.md),
+                    SegmentedButton<HomeView>(
+                      segments: const [
+                        ButtonSegment(
+                          value: HomeView.freeClassics,
+                          icon: Icon(Icons.local_library_outlined),
+                          label: Text('Free classics'),
+                        ),
+                        ButtonSegment(
+                          value: HomeView.myReading,
+                          icon: Icon(Icons.favorite_border_rounded),
+                          label: Text('My reading'),
+                        ),
+                      ],
+                      selected: {view},
+                      showSelectedIcon: false,
+                      onSelectionChanged: (selection) => ref
+                          .read(homeViewProvider.notifier)
+                          .select(selection.first),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: IndexedStack(
+                index: view.index,
+                children: const [FreeEbooksBrowser(), _MyReading()],
+              ),
+            ),
+          ],
         ),
       ),
+    );
+  }
+}
+
+class _MyReading extends ConsumerWidget {
+  const _MyReading();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final stats = ref.watch(dashboardStatsProvider);
+    return stats.when(
+      skipLoadingOnReload: true,
+      loading: () => const LoadingView(label: 'Loading your dashboard'),
+      error: (error, _) => ErrorView(
+        message: 'Your dashboard could not be loaded.',
+        onRetry: () => ref.invalidate(dashboardStatsProvider),
+      ),
+      data: (data) => _Dashboard(stats: data),
     );
   }
 }
@@ -60,14 +131,12 @@ class _Dashboard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final now = DateTime.now();
     return ListView(
-      padding: AppSpacing.screen.copyWith(top: AppSpacing.lg),
+      padding: AppSpacing.screen.copyWith(top: AppSpacing.sm),
       children: [
         ContentFrame(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const _Greeting(),
-              const SizedBox(height: AppSpacing.lg),
               _MotivationCard(message: MotivationalMessages.forDay(now)),
               if (stats.isEmpty)
                 Padding(
@@ -78,19 +147,32 @@ class _Dashboard extends ConsumerWidget {
                       icon: Icons.auto_stories_rounded,
                       title: 'Your nook is waiting',
                       message:
-                          'Add your first book to start tracking your '
-                          'reading adventures.',
-                      action: FilledButton.icon(
-                        onPressed: () => ref
-                            .read(currentTabProvider.notifier)
-                            .select(AppTab.add),
-                        icon: const Icon(Icons.add_rounded),
-                        label: const Text('Add a book'),
+                          'Add your first book, or pick a free classic to '
+                          'start your reading adventures.',
+                      action: Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: () => ref
+                                .read(currentTabProvider.notifier)
+                                .select(AppTab.add),
+                            icon: const Icon(Icons.add_rounded),
+                            label: const Text('Add a book'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () => ref
+                                .read(homeViewProvider.notifier)
+                                .select(HomeView.freeClassics),
+                            icon: const Icon(Icons.local_library_outlined),
+                            label: const Text('Free classics'),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
-              if (stats.isEmpty) const FreeClassicsSection(),
               if (!stats.isEmpty) ...[
                 SectionHeader(
                   title: 'Continue reading',
@@ -130,7 +212,6 @@ class _Dashboard extends ConsumerWidget {
                 const YourEbooksSection(),
                 const SectionHeader(title: 'Your library'),
                 _StatusGrid(stats: stats, onTap: (s) => _openLibrary(ref, s)),
-                const FreeClassicsSection(),
                 const SectionHeader(title: 'Highlights'),
                 ResponsiveGrid(
                   minTileWidth: 150,

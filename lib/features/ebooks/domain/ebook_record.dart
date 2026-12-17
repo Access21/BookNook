@@ -41,6 +41,7 @@ class EbookRecord {
   final String sourceId;
 
   /// Relative to the app documents folder, e.g. `ebooks/pg1342.txt`.
+  /// Empty until the text is downloaded.
   final String filePath;
   final int sizeBytes;
 
@@ -49,6 +50,10 @@ class EbookRecord {
   final int totalPages;
   final DateTime downloadedAt;
   final DateTime? lastOpenedAt;
+
+  /// False for a Gutenberg book that is linked to the library (rated or
+  /// commented on) but whose text hasn't been downloaded yet.
+  bool get isDownloaded => filePath.isNotEmpty;
 
   double get progress =>
       totalPages <= 1 ? 0 : (position / (totalPages - 1)).clamp(0.0, 1.0);

@@ -10,29 +10,42 @@ class GutendexApi {
 
   final http.Client _client;
 
-  /// The most downloaded English books.
-  Future<List<FreeEbook>> popular() => _books({'languages': 'en'});
+  /// A page of the most downloaded English books (1-based).
+  Future<EbookCatalog> popularPage(int page) =>
+      _page({'languages': 'en'}, page);
 
-  /// Books whose title or author matches [query].
-  Future<List<FreeEbook>> search(String query) {
+  /// A page of books whose title or author matches [query].
+  Future<EbookCatalog> searchPage(String query, int page) {
     final trimmed = query.trim();
     if (trimmed.isEmpty) {
-      return popular();
+      return popularPage(page);
     }
-    return _books({'search': trimmed});
+    return _page({'search': trimmed}, page);
   }
 
-  Future<List<FreeEbook>> _books(Map<String, String> query) async {
+  /// One book by its Project Gutenberg number, or null if it is gone.
+  Future<FreeEbook?> book(int id) async {
+    final json = await Network.getJson(
+      _client,
+      Uri.https('gutendex.com', '/books/$id/'),
+      timeout: const Duration(seconds: 25),
+    );
+    return FreeEbook.fromGutendex(json);
+  }
+
+  Future<EbookCatalog> _page(Map<String, String> query, int page) async {
+    final safePage = page.clamp(1, EbookCatalog.maxPages);
     final uri = Uri.https('gutendex.com', '/books/', {
       ...query,
       'copyright': 'false',
       'mime_type': 'text/plain',
+      if (safePage > 1) 'page': '$safePage',
     });
     final json = await Network.getJson(
       _client,
       uri,
       timeout: const Duration(seconds: 25),
     );
-    return FreeEbook.parseCatalog(json);
+    return EbookCatalog.fromGutendex(json, page: safePage);
   }
 }

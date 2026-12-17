@@ -4,8 +4,8 @@ import '../../../core/utils/app_dates.dart';
 import '../../../shared/models/book.dart';
 import '../domain/ebook_record.dart';
 
-/// Stores which library books have a downloaded ebook and where the reader
-/// left off.
+/// Links library books to their free-ebook source (Project Gutenberg), with
+/// the downloaded file, if any, and where the reader left off.
 class EbookRepository {
   EbookRepository(this._db);
 
@@ -40,11 +40,12 @@ class EbookRepository {
   }
 
   /// Source ids of every downloaded ebook, to mark them in the catalog.
+  /// Linked-but-not-downloaded books are not included.
   Future<Set<String>> downloadedSourceIds(String source) async {
     final rows = await _db.query(
       table,
       columns: ['source_id'],
-      where: 'source = ?',
+      where: "source = ? AND file_path != ''",
       whereArgs: [source],
     );
     return {
@@ -64,7 +65,7 @@ class EbookRepository {
         e.last_opened_at AS e_last_opened_at, b.*
       FROM ebooks e
       JOIN books b ON b.id = e.book_id
-      WHERE b.is_archived = 0
+      WHERE b.is_archived = 0 AND e.file_path != ''
       ORDER BY COALESCE(e.last_opened_at, e.downloaded_at) DESC, e.id DESC
     ''');
     return [
@@ -87,6 +88,38 @@ class EbookRepository {
         'position': position < 0 ? 0 : position,
         'last_opened_at': AppDates.toDbTimestamp(openedAt),
       },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  /// Records a finished download for an existing link.
+  Future<void> updateFile(
+    int id, {
+    required String filePath,
+    required int sizeBytes,
+    required int totalPages,
+    required DateTime downloadedAt,
+  }) async {
+    await _db.update(
+      table,
+      {
+        'file_path': filePath,
+        'size_bytes': sizeBytes,
+        'total_pages': totalPages,
+        'position': 0,
+        'downloaded_at': AppDates.toDbTimestamp(downloadedAt),
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  /// Forgets the downloaded file but keeps the book linked to its source.
+  Future<void> clearFile(int id) async {
+    await _db.update(
+      table,
+      {'file_path': '', 'size_bytes': 0, 'position': 0},
       where: 'id = ?',
       whereArgs: [id],
     );

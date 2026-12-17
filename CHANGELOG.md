@@ -4,6 +4,25 @@ All notable changes to BookNook are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-18
+
+Build 3. Discover-first Home and a page for every free classic.
+
+### Added
+- **Home opens on Free classics**: a search box and a grid of popular free ebooks, with **First · Back · Page X of 10 · Next · Last** paging (search results page the same way). A switch at the top shows **My reading**, the reading dashboard from earlier versions.
+- **Free ebook page** (tap any classic):
+  - **Your rating**: tap the stars to rate it, and tap the same star again to clear the rating.
+  - **Your comment**: type your thoughts and save them.
+  - **Start reading** (or **Continue reading**): downloads the book once, then opens the reader.
+  - Details: language, genre, summary, subjects and how popular it is, with a link to the book in your library.
+- Rating or commenting on a classic adds it to your library as Want to Read without downloading it. Starting to read later reuses the same book, so the rating, comment and progress stay together.
+- Book pages of linked classics that aren't downloaded show **Download & read**.
+- Tests for catalog paging and the new Home and book page.
+
+### Changed
+- Removing a download keeps the book linked to Project Gutenberg, so it can be downloaded again from its page.
+- The Free ebooks screen uses the same grid and paging as Home.
+
 ## [1.1.0] - 2026-12-17
 
 Build 2. Online search, barcode scanning and free ebooks.

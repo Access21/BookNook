@@ -184,13 +184,49 @@ class FreeEbook {
   }
 }
 
-/// A catalog page, or the reason it couldn't be loaded. Providers return
-/// this instead of throwing so an offline phone doesn't retry endlessly.
+/// One page of the catalog, or the reason it couldn't be loaded. Providers
+/// return this instead of throwing so an offline phone doesn't retry
+/// endlessly.
 class EbookCatalog {
-  const EbookCatalog({this.books = const [], this.error});
+  const EbookCatalog({
+    this.books = const [],
+    this.page = 1,
+    this.totalCount = 0,
+    this.error,
+  });
+
+  /// Gutendex returns 32 books per page.
+  static const int pageSize = 32;
+
+  /// Browsing stops after this many pages.
+  static const int maxPages = 10;
 
   final List<FreeEbook> books;
+  final int page;
+
+  /// How many books match in the whole catalog.
+  final int totalCount;
   final Object? error;
 
   bool get failed => error != null;
+
+  /// Pages available to browse: at least 1, at most [maxPages].
+  int get pageCount {
+    final pages = (totalCount / pageSize).ceil();
+    if (pages < 1) {
+      return 1;
+    }
+    return pages > maxPages ? maxPages : pages;
+  }
+
+  /// Parses a Gutendex `/books/` page.
+  static EbookCatalog fromGutendex(Object? json, {required int page}) {
+    final count = json is Map ? json['count'] : null;
+    final books = FreeEbook.parseCatalog(json);
+    return EbookCatalog(
+      books: books,
+      page: page,
+      totalCount: count is int ? count : books.length,
+    );
+  }
 }

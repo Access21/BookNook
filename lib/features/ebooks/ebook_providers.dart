@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/services/cover_downloader.dart';
 import '../../core/services/network.dart';
+import '../../shared/models/book.dart';
 import '../library/data/book_repository.dart';
 import '../library/library_providers.dart';
 import 'data/ebook_files.dart';
@@ -27,15 +28,34 @@ final gutendexApiProvider = Provider<GutendexApi>(
   (ref) => GutendexApi(ref.watch(httpClientProvider)),
 );
 
-/// Popular free classics for Home and the catalog. Loaded once per app
-/// session; never throws, so an offline phone just shows a message.
-final popularEbooksProvider = FutureProvider<EbookCatalog>((ref) async {
+/// A page (1-10) of the most popular free classics. Pages are cached for the
+/// session, so going back is instant. Never throws: an offline phone just
+/// gets an [EbookCatalog] with an error.
+final popularEbooksPageProvider = FutureProvider.family<EbookCatalog, int>((
+  ref,
+  page,
+) async {
   try {
-    return EbookCatalog(books: await ref.watch(gutendexApiProvider).popular());
+    return await ref.watch(gutendexApiProvider).popularPage(page);
   } on Object catch (error) {
-    return EbookCatalog(error: error);
+    return EbookCatalog(page: page, error: error);
   }
 });
+
+/// A page of catalog search results.
+final ebookSearchPageProvider =
+    FutureProvider.family<EbookCatalog, ({String query, int page})>((
+      ref,
+      request,
+    ) async {
+      try {
+        return await ref
+            .watch(gutendexApiProvider)
+            .searchPage(request.query, request.page);
+      } on Object catch (error) {
+        return EbookCatalog(page: request.page, error: error);
+      }
+    });
 
 /// Downloaded ebooks of active books, most recently read first.
 final downloadedEbooksProvider = FutureProvider<List<DownloadedEbook>>((ref) {
@@ -43,7 +63,7 @@ final downloadedEbooksProvider = FutureProvider<List<DownloadedEbook>>((ref) {
   return ref.watch(ebookRepositoryProvider).downloaded();
 });
 
-/// Gutenberg ids already downloaded, to show "Read" instead of "Download".
+/// Gutenberg ids already downloaded, to mark them in the catalog.
 final downloadedEbookIdsProvider = FutureProvider<Set<String>>((ref) {
   ref.watch(dataRevisionProvider);
   return ref
@@ -51,13 +71,30 @@ final downloadedEbookIdsProvider = FutureProvider<Set<String>>((ref) {
       .downloadedSourceIds(FreeEbook.source);
 });
 
-/// The downloaded ebook of a library book, if any.
+/// The ebook link (and file, if downloaded) of a library book.
 final ebookForBookProvider = FutureProvider.family<EbookRecord?, int>((
   ref,
   bookId,
 ) {
   ref.watch(dataRevisionProvider);
   return ref.watch(ebookRepositoryProvider).forBook(bookId);
+});
+
+/// The library book linked to a catalog book (by Gutenberg id), if the
+/// reader has rated, commented on or downloaded it.
+final catalogBookProvider = FutureProvider.family<DownloadedEbook?, String>((
+  ref,
+  sourceId,
+) async {
+  ref.watch(dataRevisionProvider);
+  final record = await ref
+      .watch(ebookRepositoryProvider)
+      .bySource(FreeEbook.source, sourceId);
+  if (record == null) {
+    return null;
+  }
+  final book = await ref.watch(bookRepositoryProvider).getById(record.bookId);
+  return book == null ? null : DownloadedEbook(book: book, ebook: record);
 });
 
 class EbookException implements Exception {
@@ -69,7 +106,7 @@ class EbookException implements Exception {
   String toString() => message;
 }
 
-/// Downloads, reads and removes free ebooks.
+/// Downloads, links, rates and removes free ebooks.
 class EbookActions extends Notifier<void> {
   /// Files bigger than this are refused (the longest classics are ~6 MB).
   static const int maxDownloadBytes = 20 * 1024 * 1024;
@@ -79,24 +116,75 @@ class EbookActions extends Notifier<void> {
 
   void _changed() => ref.read(dataRevisionProvider.notifier).bump();
 
-  /// Downloads [ebook] and adds it to the library as an eBook, or returns
-  /// the existing copy if it was downloaded before.
+  /// The library book for [ebook], adding it (as Want to Read, without
+  /// downloading the text) if it isn't in the library yet.
+  Future<DownloadedEbook> ensureInLibrary(FreeEbook ebook) async {
+    final existing = await _linked(ebook.sourceId);
+    if (existing != null) {
+      return existing;
+    }
+    final coverPath = await ref
+        .read(coverDownloaderProvider)
+        .download(ebook.coverUrl);
+    try {
+      final now = DateTime.now();
+      final result = await ref.read(appDatabaseProvider).transaction((
+        txn,
+      ) async {
+        final book = await BookRepository(
+          txn,
+        ).insert(ebook.toBook(totalPages: 0, coverPath: coverPath, now: now));
+        final record = await EbookRepository(txn).insert(
+          EbookRecord(
+            bookId: book.id!,
+            source: FreeEbook.source,
+            sourceId: ebook.sourceId,
+            filePath: '',
+            downloadedAt: now,
+          ),
+        );
+        return DownloadedEbook(book: book, ebook: record);
+      });
+      _changed();
+      return result;
+    } on Object {
+      await ref.read(coverStorageProvider).delete(coverPath);
+      rethrow;
+    }
+  }
+
+  /// Rates a catalog book (adding it to the library if needed).
+  Future<void> rate(FreeEbook ebook, int? rating) async {
+    final item = await ensureInLibrary(ebook);
+    await ref.read(bookActionsProvider.notifier).setRating(item.book, rating);
+  }
+
+  /// Saves the reader's comment on a catalog book as the book's review
+  /// (adding it to the library if needed).
+  Future<void> saveComment(FreeEbook ebook, String comment) async {
+    final item = await ensureInLibrary(ebook);
+    final book = await ref.read(bookRepositoryProvider).getById(item.book.id!);
+    if (book == null) {
+      return;
+    }
+    final text = comment.trim();
+    await ref
+        .read(bookActionsProvider.notifier)
+        .save(book.copyWith(review: text.isEmpty ? null : text));
+  }
+
+  /// Makes sure [ebook]'s text is on the device and returns it, ready to
+  /// read. Reuses the library book when it is already linked.
   Future<DownloadedEbook> download(
     FreeEbook ebook, {
     void Function(double? progress)? onProgress,
   }) async {
-    final ebooks = ref.read(ebookRepositoryProvider);
     final files = ref.read(ebookFilesProvider);
-    final books = ref.read(bookRepositoryProvider);
-
-    final existing = await ebooks.bySource(FreeEbook.source, ebook.sourceId);
-    if (existing != null) {
-      final book = await books.getById(existing.bookId);
-      if (book != null && await files.exists(existing.filePath)) {
-        return DownloadedEbook(book: book, ebook: existing);
-      }
-      // A broken earlier download: clean it up and fetch again.
-      await ebooks.delete(existing.id!);
+    final linked = await _linked(ebook.sourceId);
+    if (linked != null &&
+        linked.ebook.isDownloaded &&
+        await files.exists(linked.ebook.filePath)) {
+      return linked;
     }
 
     final url = ebook.textUrl;
@@ -117,43 +205,64 @@ class EbookActions extends Notifier<void> {
     if (pages.isEmpty) {
       throw const EbookException('This download had no readable text.');
     }
-
     final filePath = await files.save('pg${ebook.id}.txt', bytes);
-    final coverPath = await ref
-        .read(coverDownloaderProvider)
-        .download(ebook.coverUrl);
+    final now = DateTime.now();
+
     try {
-      final now = DateTime.now();
-      final result = await ref.read(appDatabaseProvider).transaction((
-        txn,
-      ) async {
-        final book = await BookRepository(txn).insert(
-          ebook.toBook(
-            totalPages: pages.length,
-            coverPath: coverPath,
-            now: now,
-          ),
-        );
-        final record = await EbookRepository(txn).insert(
-          EbookRecord(
-            bookId: book.id!,
-            source: FreeEbook.source,
-            sourceId: ebook.sourceId,
-            filePath: filePath,
-            sizeBytes: bytes.length,
-            totalPages: pages.length,
-            downloadedAt: now,
-          ),
-        );
-        return DownloadedEbook(book: book, ebook: record);
-      });
-      _changed();
-      return result;
+      if (linked != null) {
+        await _attachFile(linked, filePath, bytes.length, pages.length, now);
+      } else {
+        final coverPath = await ref
+            .read(coverDownloaderProvider)
+            .download(ebook.coverUrl);
+        await ref.read(appDatabaseProvider).transaction((txn) async {
+          final book = await BookRepository(txn).insert(
+            ebook.toBook(
+              totalPages: pages.length,
+              coverPath: coverPath,
+              now: now,
+            ),
+          );
+          await EbookRepository(txn).insert(
+            EbookRecord(
+              bookId: book.id!,
+              source: FreeEbook.source,
+              sourceId: ebook.sourceId,
+              filePath: filePath,
+              sizeBytes: bytes.length,
+              totalPages: pages.length,
+              downloadedAt: now,
+            ),
+          );
+        });
+      }
     } on Object {
       await files.delete(filePath);
-      await ref.read(coverStorageProvider).delete(coverPath);
       rethrow;
     }
+    _changed();
+    final result = await _linked(ebook.sourceId);
+    if (result == null) {
+      throw const EbookException('The download could not be saved.');
+    }
+    return result;
+  }
+
+  /// Downloads the text for a linked library book (from its book page).
+  Future<DownloadedEbook> downloadForRecord(
+    EbookRecord record, {
+    void Function(double? progress)? onProgress,
+  }) async {
+    final id = int.tryParse(record.sourceId);
+    final ebook = id == null
+        ? null
+        : await ref.read(gutendexApiProvider).book(id);
+    if (ebook == null) {
+      throw const EbookException(
+        'This ebook is no longer available from Project Gutenberg.',
+      );
+    }
+    return download(ebook, onProgress: onProgress);
   }
 
   /// Loads the reader pages of a downloaded ebook.
@@ -181,14 +290,60 @@ class EbookActions extends Notifier<void> {
         .updateProgress(book, currentPage: pageIndex + 1);
   }
 
-  /// Deletes the downloaded file but keeps the book and its history.
+  /// Deletes the downloaded file but keeps the book, its link and history.
   Future<void> removeDownload(EbookRecord record) async {
     final id = record.id;
     if (id != null) {
-      await ref.read(ebookRepositoryProvider).delete(id);
+      await ref.read(ebookRepositoryProvider).clearFile(id);
     }
     await ref.read(ebookFilesProvider).delete(record.filePath);
     _changed();
+  }
+
+  Future<DownloadedEbook?> _linked(String sourceId) async {
+    final record = await ref
+        .read(ebookRepositoryProvider)
+        .bySource(FreeEbook.source, sourceId);
+    if (record == null) {
+      return null;
+    }
+    final book = await ref.read(bookRepositoryProvider).getById(record.bookId);
+    if (book == null) {
+      await ref.read(ebookRepositoryProvider).delete(record.id!);
+      return null;
+    }
+    return DownloadedEbook(book: book, ebook: record);
+  }
+
+  Future<void> _attachFile(
+    DownloadedEbook linked,
+    String filePath,
+    int sizeBytes,
+    int totalPages,
+    DateTime now,
+  ) async {
+    await ref
+        .read(ebookRepositoryProvider)
+        .updateFile(
+          linked.ebook.id!,
+          filePath: filePath,
+          sizeBytes: sizeBytes,
+          totalPages: totalPages,
+          downloadedAt: now,
+        );
+    final Book book = linked.book;
+    if (book.totalPages != totalPages) {
+      await ref
+          .read(bookRepositoryProvider)
+          .update(
+            book.copyWith(
+              totalPages: totalPages,
+              currentPage: book.currentPage > totalPages
+                  ? totalPages
+                  : book.currentPage,
+            ),
+          );
+    }
   }
 }
 

@@ -9,7 +9,7 @@ BookNook is a cozy, offline-first personal book tracker for Android phones and
 tablets, built with Flutter. It keeps your library, reading progress, dates
 and statistics on your device, with no account and no subscription.
 
-**Current version:** 1.1.0 (build 2). See
+**Current version:** 1.2.0 (build 3). See
 [CHANGELOG.md](CHANGELOG.md) and [ROADMAP.md](ROADMAP.md).
 
 ## Features
@@ -17,13 +17,14 @@ and statistics on your device, with no account and no subscription.
 - **Find books online:** search Google Books and Open Library by title,
   author or ISBN, or scan the barcode with the camera. Details and cover are
   filled in, and you can correct anything before saving.
-- **Free ebooks:** browse and download public-domain classics from Project
-  Gutenberg and read them in BookNook's paged reader. Progress updates
-  itself, and "Your ebooks" and "Free classics" appear on Home.
-
-- **Home dashboard** from your real data: books by status, continue reading,
-  pages read, books finished this month and year, a 6-month chart, recently
-  added books and a daily reading quote.
+- **Free classics on Home:** Home opens on a searchable grid of popular
+  public-domain classics from Project Gutenberg, with First / Back / Next /
+  Last paging (up to 10 pages). Each classic has its own page where you can
+  rate it, write a comment and start reading. Books download once and open in
+  BookNook's paged reader, and progress updates itself.
+- **My reading:** the switch at the top of Home shows your reading
+  dashboard: continue reading, your ebooks, library counts, highlights and
+  a monthly chart, all from your real data, plus a daily reading quote.
 - **Library** as a pink bookshelf or a detailed list, with search (title,
   author, ISBN), filters (status, format, genre, rating, favorites), seven sort
   orders, favorites, archive/restore and delete.
