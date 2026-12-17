@@ -1,0 +1,31 @@
+name: booknook
+description: "BookNook: a cozy, offline-first personal book tracker. Every page is a little adventure."
+publish_to: "none"
+
+# Keep in sync with lib/core/constants/app_info.dart, VERSION.md and CHANGELOG.md.
+# test/version_sync_test.dart fails the build if they drift apart.
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.0.0
+  image_picker: ^1.1.2
+  intl: ^0.20.2
+  path: ^1.9.0
+  path_provider: ^2.1.5
+  sqflite: ^2.4.2
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  sqflite_common_ffi: ^2.3.4
+
+flutter:
+  uses-material-design: true
+  assets:
+    - CHANGELOG.md

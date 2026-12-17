@@ -1,0 +1,124 @@
+<p align="center">
+  <img src="assets/icons/app_icon.png" width="112" alt="BookNook icon: an open book with a heart" />
+</p>
+
+<h1 align="center">BookNook ♡</h1>
+<p align="center"><em>Every page is a little adventure.</em></p>
+
+BookNook is a cozy, offline-first personal book tracker for Android phones and
+tablets, built with Flutter. It keeps your library, reading progress, dates
+and statistics on your device, with no account and no subscription.
+
+**Current version:** 1.0.0 (build 1), Phase 1: Foundation. See
+[CHANGELOG.md](CHANGELOG.md) and [ROADMAP.md](ROADMAP.md).
+
+## Features in 1.0.0
+
+- **Home dashboard** from your real data: books by status, continue reading,
+  pages read, books finished this month and year, a 6-month chart, recently
+  added books and a daily reading quote.
+- **Library** as a pink bookshelf or a detailed list, with search (title,
+  author, ISBN), filters (status, format, genre, rating, favorites), seven sort
+  orders, favorites, archive/restore and delete.
+- **Add and edit books** with every field: cover photo, ISBN-10/13, publisher,
+  publication date, genre, language, description, pages or audiobook length,
+  status, dates, rating, review and notes. Duplicate warnings are included.
+- **Reading rules:** start and finish dates fill in automatically, finishing sets
+  100%, progress stays between 0 and 100%, and finish dates can't come before
+  start dates.
+- **Statistics:** totals, pages read, average rating, average time to finish,
+  status and format charts, books per month and per year, and most-read author
+  and genre.
+- **Profile:** your name, archived books, version, in-app changelog, privacy
+  information and licenses.
+- **Adaptive layout:** bottom navigation on phones and a navigation rail on
+  tablets (Lenovo Idea Tab 11) and in landscape.
+
+## Tech stack
+
+| Area | Choice |
+|---|---|
+| Framework | Flutter (stable channel), Dart 3.8+ |
+| State management | Riverpod 3 |
+| Database | SQLite via `sqflite`, versioned migrations |
+| Images | `image_picker` (Android photo picker, no permissions needed) |
+| CI/CD | GitHub Actions |
+
+## Project structure
+
+```
+lib/
+  main.dart                 App start-up (opens the database)
+  app/                      App widget, adaptive shell, navigation
+  core/
+    constants/              App info and version, motivational messages
+    theme/                  Colors, spacing, the pink theme
+    database/               SQLite open, migrations, shared providers
+    services/               Cover image storage
+    utils/                  Dates, ISBN, ids, text helpers
+  features/
+    dashboard/              Home screen
+    library/                Books: data, business rules, providers, screens
+    statistics/             Stats queries, models and screen
+    settings/               Settings store, profile, changelog, privacy
+  shared/
+    models/                 Book, ReadingStatus, BookFormat
+    widgets/                Logo, cover, charts, cards, ratings
+test/                       Unit and widget tests
+tool/generate_icons.py      Regenerates the launcher icon PNGs
+```
+
+## Building
+
+GitHub Actions builds everything on each push to `main`. The workflow
+(`.github/workflows/android-build.yml`) is deliberately small; the steps live
+in `tool/ci/` so they update together with the code:
+
+1. `tool/ci/checks.sh`: `flutter pub get`, `dart format` check,
+   `flutter analyze`, `flutter test`
+2. `tool/ci/build_apks.sh`: `BookNook-vX.Y.Z-arm64.apk`,
+   `BookNook-vX.Y.Z-armv7.apk` and `BookNook-vX.Y.Z-universal.apk`, uploaded
+   as one workflow artifact
+3. On a `vX.Y.Z` tag, if the checks passed: a GitHub Release with the APKs
+
+Locally, with Flutter installed:
+
+```bash
+flutter pub get
+dart format .
+flutter analyze
+flutter test
+flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
+```
+
+### Updating the code from a phone
+
+Upload a BookNook project ZIP to the top of the repository (Add file → Upload
+files). The **Apply uploaded ZIP** step of the Android build workflow replaces
+the code with the ZIP's contents (everything except `.github/`), formats it,
+commits it, and then checks and builds it in the same run.
+
+### Release signing
+
+Android only installs an update over an existing app if both are signed with
+the same key. Add these repository secrets (Settings → Secrets and variables →
+Actions) before installing a build you intend to keep:
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | The release keystore (.jks), base64-encoded |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_ALIAS` | Key alias |
+| `ANDROID_KEY_PASSWORD` | Key password |
+
+Without them, CI signs with a temporary debug key and shows a warning. Never
+commit keystores or passwords. `.gitignore` blocks them.
+
+## Privacy
+
+All data stays on the device. BookNook 1.0.0 requests no permissions and makes
+no network connections.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

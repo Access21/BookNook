@@ -1,0 +1,45 @@
+# Roadmap
+
+Status key: ✅ done · 🔜 next · ⏳ planned
+
+## Phase 1 — Foundation ✅ (v1.0.0)
+- ✅ Flutter project setup, clean feature-based architecture, Riverpod
+- ✅ Light pink design system and app icon
+- ✅ Responsive navigation (bottom bar / navigation rail)
+- ✅ SQLite database foundation with migrations
+- ✅ Dashboard from real data
+- ✅ Book library: grid/list, search, filters, sorting, favorites, archive, delete, duplicate detection
+- ✅ Manual book entry and editing
+- ⏳ Custom categories and collections (moved to Phase 5)
+
+## Phase 2 — Reading Management 🔜 (v1.1.0)
+- Reading sessions (start/end time, duration, pages read) and a reading timer
+- Reading history records, so rereading a book keeps every previous read
+- Session-based progress, so statistics never double-count pages
+- Estimated completion date from reading pace
+- Database migration v2: `reading_records` and `reading_sessions`, backfilled from existing books
+
+## Phase 3 — Statistics and Goals ⏳ (v1.2.0)
+- Pages and time read today, this week, this month and this year
+- Reading streaks (current and longest), calendar and heatmap
+- Date filters: today, week, month, year, all time, custom range
+- Goals: daily pages and minutes, weekly, monthly and yearly books, with history and milestones
+- Optional reminders
+
+## Phase 4 — Online Integration ⏳ (v1.3.0)
+- Google Books and Open Library search by title, author or ISBN
+- Camera ISBN barcode scanner (camera permission requested only when used)
+- Automatic covers and details, with manual correction
+- Graceful offline and API-failure handling; INTERNET permission added
+
+## Phase 5 — Personalization and Backup ⏳ (v1.4.0)
+- Notes and quotes with page references, search and export
+- Custom categories and collections
+- Theme (optional dark mode), font size and date format settings, profile picture
+- JSON backup and restore, CSV and XLSX export, validated import with duplicate handling
+
+## Phase 6 — Quality Assurance ⏳
+- Performance tuning for large libraries, migration tests, more widget and integration tests
+
+## Phase 7 — Release ⏳
+- Signed release builds, installation testing on the Lenovo Idea Tab 11 and phones, release notes

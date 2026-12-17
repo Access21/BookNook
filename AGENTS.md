@@ -1,0 +1,68 @@
+# AGENTS.md: working on BookNook
+
+Guidance for AI agents and contributors. Read this, README.md, ROADMAP.md and
+CHANGELOG.md before changing anything.
+
+## Identity (do not change without the owner's approval)
+
+- App name: **BookNook** (shown as "BookNook ♡"). Tagline: *Every page is a little adventure.*
+- Android application ID / namespace: `com.access21.booknook`. **Never change it.**
+- Signing key: provided to CI via GitHub Secrets. **Never commit keys or passwords.**
+- Palette (lib/core/theme/app_colors.dart): background #FFF5F8, surface #FFFFFF,
+  soft pink #F9DDE8, pastel pink #EAB5CD, primary #CF789E, primary dark #AD5279,
+  text #713B53, secondary text #92576F. Filled buttons use primary dark for
+  contrast; never put small white text on #CF789E.
+
+## Architecture
+
+- Feature-first folders under `lib/features/<feature>/` with `data/`
+  (SQLite access), `domain/` (pure models and rules) and `presentation/`
+  (widgets), plus a `<feature>_providers.dart` file.
+- Riverpod 3. Repositories are plain classes exposed through `Provider`s.
+  Every write goes through `BookActions` (library_providers.dart), which bumps
+  `dataRevisionProvider` so all screens refresh.
+- Business rules live in `BookRules` (pure, unit-tested). The repository calls
+  `prepareForSave` and `validateOrThrow` before every insert and update.
+- Statistics are computed only from stored records (`StatsRepository`).
+  Never show hard-coded or sample numbers.
+- No `StateProvider`/`StateNotifier` (legacy in Riverpod 3); use `Notifier`.
+
+## Database rules
+
+- Schema changes go in `lib/core/database/migrations.dart` as a **new**
+  version step. Never edit a shipped step, and never drop user data.
+- Bump `DatabaseMigrations.latestVersion` and add a migration test.
+- Dates: calendar dates as `yyyy-MM-dd`, timestamps as UTC ISO-8601.
+- `ReadingStatus.dbValue` and `BookFormat.dbValue` strings are stored data.
+  Never rename them.
+
+## Every change must
+
+1. Bump the version in `pubspec.yaml`, `AppInfo` (app_info.dart),
+   `VERSION.md`, and add a `CHANGELOG.md` entry. `test/version_sync_test.dart`
+   enforces this. Patch for fixes, minor for features, major for breaking changes.
+   The build number always increases.
+2. Keep existing features working; do not remove features to fix errors.
+3. Add or update tests.
+4. Pass `dart format`, `flutter analyze` (infos count as failures) and `flutter test`.
+5. Update README.md and ROADMAP.md when behavior or plans change.
+6. Report honestly what was and wasn't verified. Never claim a build or test
+   passed unless it actually ran.
+
+## Style
+
+- Follow `analysis_options.yaml` (flutter_lints). Avoid deprecated APIs
+  (e.g. use `withValues(alpha:)`, `WidgetStateProperty`).
+- Check `mounted`/`context.mounted` after every `await` before using context.
+- Keep screens uncluttered and responsive: phones use the bottom bar, widths
+  of 600dp and up use the navigation rail, and content is capped at 1100dp.
+- User-facing text is friendly, short and plain.
+
+## Build and CI
+
+- `.github/workflows/android-build.yml` applies an uploaded project ZIP (if
+  one was uploaded to the repo root, which is how the owner updates from a
+  phone), then runs `tool/ci/checks.sh` and `tool/ci/build_apks.sh`.
+  Put CI changes in those scripts: workflows cannot change workflow files,
+  so the YAML can only be edited by hand on GitHub.
+- APK names: `BookNook-v<version>-arm64.apk`, `-armv7.apk`, `-universal.apk`.
