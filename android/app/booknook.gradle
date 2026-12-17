@@ -29,6 +29,9 @@ if (keyPropertiesFile.exists()) {
                 keyPassword = keyProperties["keyPassword"]
                 storeFile = file(keyProperties["storeFile"])
                 storePassword = keyProperties["storePassword"]
+                if (keyProperties["storeType"]) {
+                    storeType = keyProperties["storeType"]
+                }
             }
         }
         buildTypes {

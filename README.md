@@ -121,8 +121,26 @@ commits it, and then checks and builds it in the same run.
 ### Release signing
 
 Android only installs an update over an existing app if both are signed with
-the same key. Add these repository secrets (Settings → Secrets and variables →
-Actions) before installing a build you intend to keep:
+the same key; otherwise the old version must be uninstalled, which deletes
+its books, downloads and reading places. Set this up once, before installing
+a build you intend to keep.
+
+**Easiest (works from a phone):** add one repository secret (Settings →
+Secrets and variables → Actions → New repository secret):
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE_PASSWORD` | A long random password, at least 20 characters |
+
+CI makes BookNook's permanent signing key from it (`tool/ci/signing_key.py`):
+the same secret always gives the same key, so every build updates the last
+one. Keep a copy of the password in your password manager, and never change
+or delete the secret: a different secret means a different key, and phones
+would refuse the next update. The run's Summary page says which key signed
+the APKs and shows the end of the certificate fingerprint, which stays the
+same from build to build.
+
+**Your own keystore (optional):** add all four secrets instead:
 
 | Secret | Value |
 |---|---|
@@ -131,8 +149,8 @@ Actions) before installing a build you intend to keep:
 | `ANDROID_KEY_ALIAS` | Key alias |
 | `ANDROID_KEY_PASSWORD` | Key password |
 
-Without them, CI signs with a temporary debug key and shows a warning. Never
-commit keystores or passwords. `.gitignore` blocks them.
+Without any of them, CI signs with a temporary debug key and shows a
+warning. Never commit keystores or passwords. `.gitignore` blocks them.
 
 ## Privacy
 

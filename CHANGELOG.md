@@ -4,6 +4,25 @@ All notable changes to BookNook are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] - 2026-12-18
+
+Build 4. Free classics load reliably, and updates keep your data.
+
+### Fixed
+- **"The service took too long to answer"** on Home. The free catalog (Gutendex, a volunteer-run service for Project Gutenberg) is often slow even on fast connections. BookNook now waits longer (up to 40 seconds), tries a second time automatically, and after a few seconds says it is still loading.
+- **Updates no longer wipe your books, downloads and reading places** once the new signing secret is set: every build is signed with the same permanent key, so Android installs updates over the old version (see README → Release signing). Moving from 1.2.0 needs one last uninstall, because 1.2.0 used a temporary key.
+- The reader saves your page as soon as the app goes to the background, so the place is kept even if Android closes the app.
+
+### Added
+- **Saved catalog pages**: each popular page is saved on the phone after it loads, so Home shows the classics instantly next time, and offline. Saved pages older than a day refresh quietly in the background; if the catalog doesn't answer, the saved list stays and a note says when it was saved.
+- The next popular page loads in the background while you browse, so **Next** is usually instant.
+- **Download & read** on a book page works even when the catalog is down, by downloading straight from Project Gutenberg.
+- CI: a permanent signing key made from one GitHub Secret (`ANDROID_KEYSTORE_PASSWORD`, at least 20 characters). The run's Summary page shows which key signed the APKs.
+- Tests for saved pages, the retry and the v2→v3 migration.
+
+### Database
+- Version 3 adds the `catalog_cache` table (public catalog data only). Existing books, ebooks and settings are untouched.
+
 ## [1.2.0] - 2026-12-18
 
 Build 3. Discover-first Home and a page for every free classic.

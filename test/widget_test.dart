@@ -5,6 +5,7 @@ import 'package:booknook/app/app.dart';
 import 'package:booknook/core/database/database_providers.dart';
 import 'package:booknook/core/services/cover_storage.dart';
 import 'package:booknook/core/services/network.dart';
+import 'package:booknook/features/ebooks/data/catalog_cache.dart';
 import 'package:booknook/features/ebooks/domain/ebook_record.dart';
 import 'package:booknook/features/ebooks/ebook_providers.dart';
 import 'package:booknook/features/library/library_providers.dart';
@@ -65,6 +66,7 @@ Widget buildApp({Map<String, String>? settings}) {
       libraryBooksProvider.overrideWith((ref) async => <Book>[]),
       genresProvider.overrideWith((ref) async => <String>[]),
       httpClientProvider.overrideWithValue(_catalogClient()),
+      catalogCacheProvider.overrideWithValue(InMemoryCatalogCache()),
       catalogBookProvider.overrideWith((ref, sourceId) async => null),
       downloadedEbooksProvider.overrideWith((ref) async => <DownloadedEbook>[]),
       downloadedEbookIdsProvider.overrideWith((ref) async => <String>{}),

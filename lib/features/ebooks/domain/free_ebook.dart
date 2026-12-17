@@ -86,6 +86,58 @@ class FreeEbook {
     );
   }
 
+  /// Project Gutenberg's own plain-text address for a book. Used when the
+  /// Gutendex catalog can't be reached.
+  static String gutenbergTextUrl(int id) =>
+      'https://www.gutenberg.org/ebooks/$id.txt.utf-8';
+
+  /// The fields kept when a catalog page is saved on the phone.
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'title': title,
+    'authors': authors,
+    'languages': languages,
+    'subjects': subjects,
+    'bookshelves': bookshelves,
+    'summary': summary,
+    'cover': coverUrl,
+    'text': textUrl,
+    'downloads': downloadCount,
+  };
+
+  /// Reads a book saved by [toJson], or null if it is unusable.
+  static FreeEbook? fromJson(Object? json) {
+    if (json is! Map) {
+      return null;
+    }
+    final id = json['id'];
+    final title = json['title'];
+    final text = json['text'];
+    if (id is! int || title is! String || title.trim().isEmpty) {
+      return null;
+    }
+    if (text is! String || !text.startsWith('https://')) {
+      return null;
+    }
+    List<String> strings(Object? value) =>
+        value is List ? value.whereType<String>().toList() : const [];
+    final summary = json['summary'];
+    final cover = json['cover'];
+    final downloads = json['downloads'];
+    return FreeEbook(
+      id: id,
+      title: title,
+      authors: strings(json['authors']),
+      languages: strings(json['languages']),
+      subjects: strings(json['subjects']),
+      bookshelves: strings(json['bookshelves']),
+      summary: summary is String ? summary : null,
+      coverUrl: cover is String && cover.startsWith('https://') ? cover : null,
+      textUrl: text,
+      downloadCount: downloads is int ? downloads : 0,
+    );
+  }
+
   /// "Austen, Jane" → "Jane Austen".
   static String displayName(String name) {
     final cleaned = name.replaceAll(RegExp(r'\s*\(.*?\)\s*'), ' ').trim();
@@ -193,6 +245,7 @@ class EbookCatalog {
     this.page = 1,
     this.totalCount = 0,
     this.error,
+    this.savedAt,
   });
 
   /// Gutendex returns 32 books per page.
@@ -208,6 +261,10 @@ class EbookCatalog {
   final int totalCount;
   final Object? error;
 
+  /// When this page was saved on the phone, if it came from the saved copy
+  /// instead of the internet.
+  final DateTime? savedAt;
+
   bool get failed => error != null;
 
   /// Pages available to browse: at least 1, at most [maxPages].
@@ -217,6 +274,41 @@ class EbookCatalog {
       return 1;
     }
     return pages > maxPages ? maxPages : pages;
+  }
+
+  /// A saved copy of this page, for showing it offline or while the
+  /// catalog is slow.
+  Map<String, Object?> toJson() => {
+    'v': 1,
+    'page': page,
+    'count': totalCount,
+    'books': [for (final book in books) book.toJson()],
+  };
+
+  /// Reads a page saved by [toJson], or null if it is unusable.
+  static EbookCatalog? fromJson(Object? json, {DateTime? savedAt}) {
+    if (json is! Map || json['v'] != 1) {
+      return null;
+    }
+    final page = json['page'];
+    final count = json['count'];
+    final rawBooks = json['books'];
+    if (page is! int || count is! int || rawBooks is! List) {
+      return null;
+    }
+    final books = rawBooks
+        .map(FreeEbook.fromJson)
+        .whereType<FreeEbook>()
+        .toList(growable: false);
+    if (books.isEmpty) {
+      return null;
+    }
+    return EbookCatalog(
+      books: books,
+      page: page,
+      totalCount: count,
+      savedAt: savedAt,
+    );
   }
 
   /// Parses a Gutendex `/books/` page.

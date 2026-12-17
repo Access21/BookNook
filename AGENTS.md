@@ -8,6 +8,10 @@ CHANGELOG.md before changing anything.
 - App name: **BookNook** (shown as "BookNook ♡"). Tagline: *Every page is a little adventure.*
 - Android application ID / namespace: `com.access21.booknook`. **Never change it.**
 - Signing key: provided to CI via GitHub Secrets. **Never commit keys or passwords.**
+  With only `ANDROID_KEYSTORE_PASSWORD` set, `tool/ci/signing_key.py` derives
+  the permanent key from it. Never change that script's constants (salt,
+  scrypt settings, certificate fields): doing so changes the key and breaks
+  updates for every installed copy.
 - Palette (lib/core/theme/app_colors.dart): background #FFF5F8, surface #FFFFFF,
   soft pink #F9DDE8, pastel pink #EAB5CD, primary #CF789E, primary dark #AD5279,
   text #713B53, secondary text #92576F. Filled buttons use primary dark for
@@ -36,10 +40,15 @@ CHANGELOG.md before changing anything.
   scanned, never library data.
 - Online features must fail gracefully offline; core features never need the
   internet. Providers that hit the network should return an error value
-  instead of throwing (see `popularEbooksProvider`), so Riverpod doesn't
+  instead of throwing (see `popularEbooksPageProvider`), so Riverpod doesn't
   retry endlessly.
 - Free ebooks must be public domain (Project Gutenberg via Gutendex with
   `copyright=false`). Never add sources of copyrighted ebooks.
+- Gutendex is free and often slow (30 s+ answers happen). `GutendexApi`
+  waits up to 40 s and tries twice. Popular pages are saved in the
+  `catalog_cache` table (`CatalogCache`) and shown from there first; keep
+  Home working from saved pages when the service is slow or offline. Only
+  public catalog data goes in that table.
 
 ## Database rules
 

@@ -7,11 +7,12 @@ import 'package:sqflite/sqflite.dart';
 /// - Migrations must keep every existing row. No DROP TABLE on user data.
 /// - Bump [DatabaseMigrations.latestVersion] when adding a step.
 abstract final class DatabaseMigrations {
-  static const int latestVersion = 2;
+  static const int latestVersion = 3;
 
   static final Map<int, Future<void> Function(DatabaseExecutor db)> _steps = {
     1: _v1InitialSchema,
     2: _v2Ebooks,
+    3: _v3CatalogCache,
   };
 
   /// Builds a fresh database by running every migration in order.
@@ -106,6 +107,19 @@ abstract final class DatabaseMigrations {
         downloaded_at TEXT NOT NULL,
         last_opened_at TEXT,
         UNIQUE (source, source_id)
+      )
+    ''');
+  }
+
+  /// v1.2.1: saved copies of free-catalog pages, so Home shows the classics
+  /// at once and offline. Only public catalog data lives here; existing
+  /// tables are untouched.
+  static Future<void> _v3CatalogCache(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE catalog_cache (
+        key TEXT PRIMARY KEY NOT NULL,
+        body TEXT NOT NULL,
+        saved_at TEXT NOT NULL
       )
     ''');
   }

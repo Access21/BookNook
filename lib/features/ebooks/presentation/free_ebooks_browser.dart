@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/network.dart';
+import '../../../core/utils/app_dates.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/book_cover.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/page_controls.dart';
+import '../data/catalog_cache.dart';
 import '../domain/free_ebook.dart';
 import '../ebook_providers.dart';
 import 'free_ebook_details_screen.dart';
@@ -28,6 +32,9 @@ class _FreeEbooksBrowserState extends ConsumerState<FreeEbooksBrowser> {
   final _scroll = ScrollController();
   String _query = '';
   int _page = 1;
+
+  /// Popular pages already asked for ahead of time.
+  final Set<int> _prefetched = {};
 
   @override
   void dispose() {
@@ -64,6 +71,23 @@ class _FreeEbooksBrowserState extends ConsumerState<FreeEbooksBrowser> {
     }
   }
 
+  /// Quietly loads the next popular page while this one is read, so Next
+  /// is instant. Only one page ahead, to go easy on the free service.
+  void _prefetchNext(EbookCatalog result) {
+    final next = result.page + 1;
+    if (_query.isNotEmpty ||
+        result.failed ||
+        next > result.pageCount ||
+        !_prefetched.add(next)) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(popularEbooksPageProvider(next));
+      }
+    });
+  }
+
   void _retry() {
     if (_query.isEmpty) {
       ref.invalidate(popularEbooksPageProvider(_page));
@@ -78,6 +102,11 @@ class _FreeEbooksBrowserState extends ConsumerState<FreeEbooksBrowser> {
     final catalog = _query.isEmpty
         ? ref.watch(popularEbooksPageProvider(_page))
         : ref.watch(ebookSearchPageProvider((query: _query, page: _page)));
+    final savedNote = catalog.when<String?>(
+      data: _savedNote,
+      loading: () => null,
+      error: (_, _) => null,
+    );
 
     final slivers = <Widget>[
       if (widget.header != null) SliverToBoxAdapter(child: widget.header),
@@ -126,22 +155,23 @@ class _FreeEbooksBrowserState extends ConsumerState<FreeEbooksBrowser> {
         ),
       ),
       ...catalog.when<List<Widget>>(
-        loading: () => [
-          const SliverToBoxAdapter(
-            child: SizedBox(
-              height: 240,
-              child: LoadingView(label: 'Loading free classics'),
-            ),
-          ),
-        ],
+        loading: () => [const SliverToBoxAdapter(child: CatalogLoading())],
         error: (error, _) => [_message(Network.describe(error))],
         data: (result) => _results(result),
       ),
       SliverToBoxAdapter(
         child: Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            0,
+            AppSpacing.lg,
+            AppSpacing.xl,
+          ),
           child: Text(
-            'Free public-domain books from Project Gutenberg.',
+            [
+              'Free public-domain books from Project Gutenberg.',
+              if (savedNote != null) savedNote,
+            ].join('\n'),
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall,
           ),
@@ -150,6 +180,17 @@ class _FreeEbooksBrowserState extends ConsumerState<FreeEbooksBrowser> {
     ];
 
     return CustomScrollView(controller: _scroll, slivers: slivers);
+  }
+
+  /// Says when an older saved list is shown (offline, or the catalog has
+  /// not answered yet).
+  String? _savedNote(EbookCatalog result) {
+    final savedAt = result.savedAt;
+    if (savedAt == null || CatalogCache.isFresh(savedAt, DateTime.now())) {
+      return null;
+    }
+    return 'Showing the list saved on ${AppDates.formatDate(savedAt)}. '
+        'It updates when the catalog answers.';
   }
 
   Widget _message(String text) {
@@ -182,6 +223,7 @@ class _FreeEbooksBrowserState extends ConsumerState<FreeEbooksBrowser> {
     if (error != null) {
       return [_message(Network.describe(error))];
     }
+    _prefetchNext(result);
     if (result.books.isEmpty) {
       return [
         SliverToBoxAdapter(
@@ -236,6 +278,66 @@ class _FreeEbooksBrowserState extends ConsumerState<FreeEbooksBrowser> {
           ),
         ),
     ];
+  }
+}
+
+/// The spinner shown while the catalog loads. The free catalog service can
+/// take half a minute to answer, so after a few seconds it says so.
+class CatalogLoading extends StatefulWidget {
+  const CatalogLoading({super.key});
+
+  /// When the "still loading" note appears.
+  static const Duration slowAfter = Duration(seconds: 6);
+
+  @override
+  State<CatalogLoading> createState() => _CatalogLoadingState();
+}
+
+class _CatalogLoadingState extends State<CatalogLoading> {
+  Timer? _timer;
+  bool _slow = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(CatalogLoading.slowAfter, () {
+      if (mounted) {
+        setState(() => _slow = true);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 240,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const LoadingView(label: 'Loading free classics'),
+          const SizedBox(height: AppSpacing.md),
+          AnimatedOpacity(
+            opacity: _slow ? 1 : 0,
+            duration: const Duration(milliseconds: 400),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+              child: Text(
+                'The free Project Gutenberg catalog is slow to answer '
+                'right now. Still loading…',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

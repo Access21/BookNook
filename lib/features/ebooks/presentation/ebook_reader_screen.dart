@@ -27,7 +27,8 @@ class EbookReaderScreen extends ConsumerStatefulWidget {
   ConsumerState<EbookReaderScreen> createState() => _EbookReaderScreenState();
 }
 
-class _EbookReaderScreenState extends ConsumerState<EbookReaderScreen> {
+class _EbookReaderScreenState extends ConsumerState<EbookReaderScreen>
+    with WidgetsBindingObserver {
   static const double _minFont = 14;
   static const double _maxFont = 28;
 
@@ -46,7 +47,26 @@ class _EbookReaderScreenState extends ConsumerState<EbookReaderScreen> {
     super.initState();
     _actions = ref.read(ebookActionsProvider.notifier);
     _settings = ref.read(settingsStoreProvider);
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  /// Saves the place right away when the app goes to the background, so it
+  /// is kept even if Android closes the app afterwards.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      _savePendingPosition();
+    }
+  }
+
+  void _savePendingPosition() {
+    if (_saveTimer?.isActive ?? false) {
+      _saveTimer?.cancel();
+      _actions.savePosition(widget.item, _page);
+    }
   }
 
   Future<void> _load() async {
@@ -80,10 +100,8 @@ class _EbookReaderScreenState extends ConsumerState<EbookReaderScreen> {
 
   @override
   void dispose() {
-    if (_saveTimer?.isActive ?? false) {
-      _saveTimer?.cancel();
-      _actions.savePosition(widget.item, _page);
-    }
+    WidgetsBinding.instance.removeObserver(this);
+    _savePendingPosition();
     _controller?.dispose();
     super.dispose();
   }
@@ -91,7 +109,7 @@ class _EbookReaderScreenState extends ConsumerState<EbookReaderScreen> {
   void _onPageChanged(int page) {
     setState(() => _page = page);
     _saveTimer?.cancel();
-    _saveTimer = Timer(const Duration(milliseconds: 1200), () {
+    _saveTimer = Timer(const Duration(milliseconds: 800), () {
       _actions.savePosition(widget.item, page);
     });
     final pages = _pages;

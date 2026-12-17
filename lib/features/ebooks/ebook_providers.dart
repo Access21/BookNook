@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -9,6 +10,7 @@ import '../../core/services/network.dart';
 import '../../shared/models/book.dart';
 import '../library/data/book_repository.dart';
 import '../library/library_providers.dart';
+import 'data/catalog_cache.dart';
 import 'data/ebook_files.dart';
 import 'data/ebook_repository.dart';
 import 'data/gutendex_api.dart';
@@ -28,19 +30,83 @@ final gutendexApiProvider = Provider<GutendexApi>(
   (ref) => GutendexApi(ref.watch(httpClientProvider)),
 );
 
-/// A page (1-10) of the most popular free classics. Pages are cached for the
-/// session, so going back is instant. Never throws: an offline phone just
-/// gets an [EbookCatalog] with an error.
+/// Catalog pages saved on the phone. Overridden in widget tests.
+final catalogCacheProvider = Provider<CatalogCache>(
+  (ref) => SqliteCatalogCache(ref.watch(appDatabaseProvider)),
+);
+
+/// A page (1-10) of the most popular free classics.
+///
+/// A copy saved on the phone shows at once (also offline). When that copy
+/// is more than a day old, a fresh one is fetched quietly and replaces it;
+/// if that fails, the saved copy simply stays. Without a saved copy the
+/// page comes from the internet and is then saved. Pages also stay in
+/// memory for the session, so going back is instant.
+///
+/// Never throws: when nothing can be shown, the result is an [EbookCatalog]
+/// with an error.
 final popularEbooksPageProvider = FutureProvider.family<EbookCatalog, int>((
   ref,
   page,
 ) async {
+  final api = ref.watch(gutendexApiProvider);
+  final cache = ref.watch(catalogCacheProvider);
+  final key = CatalogCache.popularKey(page);
+
+  final saved = await _readSaved(cache, key);
+  final savedAt = saved?.savedAt;
+  if (saved != null && savedAt != null) {
+    if (!CatalogCache.isFresh(savedAt, DateTime.now())) {
+      unawaited(_refreshSaved(ref, () => api.popularPage(page), cache, key));
+    }
+    return saved;
+  }
+
   try {
-    return await ref.watch(gutendexApiProvider).popularPage(page);
+    final fresh = await api.popularPage(page);
+    await _save(cache, key, fresh);
+    return fresh;
   } on Object catch (error) {
     return EbookCatalog(page: page, error: error);
   }
 });
+
+Future<EbookCatalog?> _readSaved(CatalogCache cache, String key) async {
+  try {
+    return await cache.read(key);
+  } on Object {
+    return null;
+  }
+}
+
+Future<void> _save(CatalogCache cache, String key, EbookCatalog page) async {
+  try {
+    await cache.write(key, page, DateTime.now());
+  } on Object {
+    // Saving is a convenience; the page is shown either way.
+  }
+}
+
+/// Fetches a fresh copy of a saved page in the background, then shows it.
+Future<void> _refreshSaved(
+  Ref ref,
+  Future<EbookCatalog> Function() fetch,
+  CatalogCache cache,
+  String key,
+) async {
+  try {
+    final fresh = await fetch();
+    if (fresh.failed || fresh.books.isEmpty) {
+      return;
+    }
+    await cache.write(key, fresh, DateTime.now());
+  } on Object {
+    return; // Keep showing the saved copy.
+  }
+  if (ref.mounted) {
+    ref.invalidateSelf();
+  }
+}
 
 /// A page of catalog search results.
 final ebookSearchPageProvider =
@@ -254,9 +320,32 @@ class EbookActions extends Notifier<void> {
     void Function(double? progress)? onProgress,
   }) async {
     final id = int.tryParse(record.sourceId);
-    final ebook = id == null
-        ? null
-        : await ref.read(gutendexApiProvider).book(id);
+    if (id == null) {
+      throw const EbookException(
+        'This ebook is no longer available from Project Gutenberg.',
+      );
+    }
+    FreeEbook? ebook;
+    try {
+      ebook = await ref
+          .read(gutendexApiProvider)
+          .book(id, timeout: const Duration(seconds: 15));
+    } on NetworkException catch (error) {
+      if (error.kind == NetworkErrorKind.offline) {
+        rethrow;
+      }
+      // The catalog is slow or down: download straight from Project
+      // Gutenberg instead. The book is already linked, so only the text
+      // address is needed.
+      final book = await ref
+          .read(bookRepositoryProvider)
+          .getById(record.bookId);
+      ebook = FreeEbook(
+        id: id,
+        title: book?.title ?? 'Project Gutenberg #$id',
+        textUrl: FreeEbook.gutenbergTextUrl(id),
+      );
+    }
     if (ebook == null) {
       throw const EbookException(
         'This ebook is no longer available from Project Gutenberg.',
