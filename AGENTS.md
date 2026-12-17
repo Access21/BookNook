@@ -65,7 +65,7 @@ CHANGELOG.md before changing anything.
 - Android Gradle files are generated per build from the installed Flutter's
   template (`tool/ci/prepare_android.sh`). Do not hand-pin Gradle/AGP/Kotlin
   versions; customise Android only through the manifest, resources,
-  `MainActivity.kt` and `android/app/signing.gradle`.
+  `MainActivity.kt` and `android/app/booknook.gradle`.
 - `flutter analyze` must have no errors or warnings. Infos are reported but
   do not fail CI; fix them when practical.
 

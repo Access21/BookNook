@@ -42,7 +42,7 @@ and statistics on your device, with no account and no subscription.
 | State management | Riverpod 3 |
 | Database | SQLite via `sqflite`, versioned migrations |
 | Images | `image_picker` (Android photo picker, no permissions needed) |
-| CI/CD | GitHub Actions |
+| CI/CD | GitHub Actions (Java 21, Gradle files generated from Flutter's template) |
 
 ## Project structure
 
@@ -98,7 +98,7 @@ The Android Gradle files (`android/*.gradle.kts`, the Gradle wrapper and
 from the installed Flutter's own template by `tool/ci/prepare_android.sh`, so
 the Gradle, Android Gradle Plugin and Kotlin versions always match what that
 Flutter release requires. The repo keeps only BookNook's own Android files:
-the manifest, icons, launch theme, `MainActivity.kt` and `android/app/signing.gradle`.
+the manifest, icons, launch theme, `MainActivity.kt` and `android/app/booknook.gradle`.
 
 ### Updating the code from a phone
 

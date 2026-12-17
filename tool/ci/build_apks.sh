@@ -7,6 +7,16 @@
 # Without them the APKs are signed with a temporary debug key.
 set -euo pipefail
 
+# Recent Android build tools need Java 21. GitHub's Ubuntu runners ship it
+# preinstalled; use it when available.
+if [ -n "${JAVA_HOME_21_X64:-}" ] && [ -d "$JAVA_HOME_21_X64" ]; then
+  export JAVA_HOME="$JAVA_HOME_21_X64"
+  export PATH="$JAVA_HOME/bin:$PATH"
+  # Make sure Flutter hands this JDK to Gradle.
+  flutter config --jdk-dir="$JAVA_HOME" >/dev/null
+fi
+java -version 2>&1 | head -n 1 || true
+
 VERSION=$(grep -m1 '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//' | cut -d+ -f1 | tr -d '[:space:]')
 BUILD=$(grep -m1 '^version:' pubspec.yaml | cut -d+ -f2 | tr -d '[:space:]')
 echo "Building BookNook v$VERSION (build $BUILD)"
