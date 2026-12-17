@@ -41,7 +41,9 @@ CHANGELOG.md before changing anything.
 1. Bump the version in `pubspec.yaml`, `AppInfo` (app_info.dart),
    `VERSION.md`, and add a `CHANGELOG.md` entry. `test/version_sync_test.dart`
    enforces this. Patch for fixes, minor for features, major for breaking changes.
-   The build number always increases.
+   The build number always increases. (Exception: fixes made before a
+   version's first successful build, which was never installed, may keep
+   that unreleased version.)
 2. Keep existing features working; do not remove features to fix errors.
 3. Add or update tests.
 4. Pass `dart format`, `flutter analyze` (infos count as failures) and `flutter test`.

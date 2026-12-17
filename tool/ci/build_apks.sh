@@ -35,13 +35,35 @@ flutter pub get
 rm -rf dist && mkdir -p dist
 OUT=build/app/outputs/flutter-apk
 
-flutter build apk --release --split-per-abi \
+LOG="${RUNNER_TEMP:-/tmp}/booknook-build.txt"
+
+# Runs a build and, if it fails, copies the important error lines to the
+# run's Summary page and to annotations.
+run_build() {
+  if ! "$@" 2>&1 | tee "$LOG"; then
+    {
+      echo "## ❌ APK build failed"
+      echo '```'
+      grep -E '\.dart:[0-9]+:[0-9]+: Error|Error: |e: |error:|What went wrong|FAILURE|Exception|> ' "$LOG" | head -n 120
+      echo '```'
+    } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+    grep -oE '[^ ]+\.dart:[0-9]+:[0-9]+: Error: .*' "$LOG" | head -n 40 | while IFS= read -r line; do
+      file=${line%%:*}
+      rest=${line#*:}
+      lineno=${rest%%:*}
+      echo "::error file=$file,line=$lineno::${line#*Error: }"
+    done
+    exit 1
+  fi
+}
+
+run_build flutter build apk --release --split-per-abi \
   --target-platform android-arm,android-arm64 \
   --split-debug-info=build/debug-info
 cp "$OUT/app-arm64-v8a-release.apk" "dist/BookNook-v$VERSION-arm64.apk"
 cp "$OUT/app-armeabi-v7a-release.apk" "dist/BookNook-v$VERSION-armv7.apk"
 
-flutter build apk --release --split-debug-info=build/debug-info
+run_build flutter build apk --release --split-debug-info=build/debug-info
 cp "$OUT/app-release.apk" "dist/BookNook-v$VERSION-universal.apk"
 
 ls -lh dist
