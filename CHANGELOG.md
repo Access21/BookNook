@@ -28,4 +28,5 @@ Build 1. Phase 1 (Foundation).
 - Statistics: totals, pages read, average rating, average time to finish, status and format charts, books completed per month and per year, most-read author and genre.
 - Profile: name for the greeting, archived books, version, in-app changelog, privacy information and open-source licenses.
 - Unit tests for business rules, ISBNs, the repository and statistics; widget tests for navigation and the add form.
-- GitHub Actions workflow for formatting, analysis, tests and ARM64, ARMv7 and universal APKs.
+- GitHub Actions workflow for formatting, analysis, tests and ARM64, ARMv7 and universal APKs, with errors listed on the run's Summary page.
+- Android Gradle files generated from the installed Flutter's template at build time, so build tool versions always match Flutter's requirements.

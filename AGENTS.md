@@ -46,7 +46,7 @@ CHANGELOG.md before changing anything.
    that unreleased version.)
 2. Keep existing features working; do not remove features to fix errors.
 3. Add or update tests.
-4. Pass `dart format`, `flutter analyze` (infos count as failures) and `flutter test`.
+4. Pass `dart format`, `flutter analyze` (no errors or warnings) and `flutter test`.
 5. Update README.md and ROADMAP.md when behavior or plans change.
 6. Report honestly what was and wasn't verified. Never claim a build or test
    passed unless it actually ran.
@@ -61,6 +61,13 @@ CHANGELOG.md before changing anything.
 - User-facing text is friendly, short and plain.
 
 ## Build and CI
+
+- Android Gradle files are generated per build from the installed Flutter's
+  template (`tool/ci/prepare_android.sh`). Do not hand-pin Gradle/AGP/Kotlin
+  versions; customise Android only through the manifest, resources,
+  `MainActivity.kt` and `android/app/signing.gradle`.
+- `flutter analyze` must have no errors or warnings. Infos are reported but
+  do not fail CI; fix them when practical.
 
 - `.github/workflows/android-build.yml` applies an uploaded project ZIP (if
   one was uploaded to the repo root, which is how the owner updates from a

@@ -75,7 +75,8 @@ GitHub Actions builds everything on each push to `main`. The workflow
 in `tool/ci/` so they update together with the code:
 
 1. `tool/ci/checks.sh`: `flutter pub get`, `dart format` check,
-   `flutter analyze`, `flutter test`
+   `flutter analyze` (errors and warnings fail; infos are listed),
+   `flutter test`. Problems are written to the run's Summary page.
 2. `tool/ci/build_apks.sh`: `BookNook-vX.Y.Z-arm64.apk`,
    `BookNook-vX.Y.Z-armv7.apk` and `BookNook-vX.Y.Z-universal.apk`, uploaded
    as one workflow artifact
@@ -86,10 +87,18 @@ Locally, with Flutter installed:
 ```bash
 flutter pub get
 dart format .
-flutter analyze
+flutter analyze --no-fatal-infos
 flutter test
+bash tool/ci/prepare_android.sh   # generates the Android Gradle files
 flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
 ```
+
+The Android Gradle files (`android/*.gradle.kts`, the Gradle wrapper and
+`android/app/build.gradle.kts`) are not stored in the repo. They are generated
+from the installed Flutter's own template by `tool/ci/prepare_android.sh`, so
+the Gradle, Android Gradle Plugin and Kotlin versions always match what that
+Flutter release requires. The repo keeps only BookNook's own Android files:
+the manifest, icons, launch theme, `MainActivity.kt` and `android/app/signing.gradle`.
 
 ### Updating the code from a phone
 

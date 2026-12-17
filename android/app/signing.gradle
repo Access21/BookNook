@@ -1,0 +1,28 @@
+// BookNook release signing.
+//
+// The Gradle build files are generated from the installed Flutter's template
+// (see tool/ci/prepare_android.sh), which appends
+//   apply(from = "signing.gradle")
+// to android/app/build.gradle.kts. CI writes android/key.properties and the
+// keystore from GitHub Secrets; both are git-ignored and never committed.
+// Without them, release builds keep the template's debug signing.
+def keyPropertiesFile = rootProject.file("key.properties")
+if (keyPropertiesFile.exists()) {
+    def keyProperties = new Properties()
+    keyPropertiesFile.withInputStream { keyProperties.load(it) }
+    android {
+        signingConfigs {
+            release {
+                keyAlias = keyProperties["keyAlias"]
+                keyPassword = keyProperties["keyPassword"]
+                storeFile = file(keyProperties["storeFile"])
+                storePassword = keyProperties["storePassword"]
+            }
+        }
+        buildTypes {
+            release {
+                signingConfig = signingConfigs.release
+            }
+        }
+    }
+}

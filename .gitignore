@@ -52,3 +52,16 @@ app.*.map.json
 *.keystore
 *.p12
 *.pem
+
+# Android Gradle files are generated from the installed Flutter's template by
+# tool/ci/prepare_android.sh, so their versions always match Flutter. Keep
+# only BookNook's own Android files (manifest, icons, MainActivity, signing).
+/android/build.gradle.kts
+/android/settings.gradle.kts
+/android/gradle.properties
+/android/gradle/
+/android/gradlew
+/android/gradlew.bat
+/android/.gitignore
+/android/app/build.gradle.kts
+/.metadata

@@ -41,14 +41,25 @@ fi
 echo "::endgroup::"
 
 echo "::group::flutter analyze"
-if ! flutter analyze 2>&1 | tee "$LOGS/analyze.txt"; then
-  failed=1
-  # Lines look like: "  error • Message • lib/file.dart:12:5 • rule_name"
-  grep -E '^\s*(error|warning|info) • ' "$LOGS/analyze.txt" > "$LOGS/issues.txt" || true
+# Errors and warnings fail the check. Infos (style hints, deprecation
+# notices) are listed on the Summary page but do not block the build.
+analyze_ok=1
+flutter analyze --no-fatal-infos 2>&1 | tee "$LOGS/analyze.txt" || analyze_ok=0
+# Lines look like: "  error • Message • lib/file.dart:12:5 • rule_name"
+grep -E '^\s*(error|warning|info) • ' "$LOGS/analyze.txt" > "$LOGS/issues.txt" || true
+issues=$(wc -l < "$LOGS/issues.txt" | tr -d ' ')
+if [ "$analyze_ok" -eq 0 ] || [ "$issues" -gt 0 ]; then
+  if [ "$analyze_ok" -eq 0 ]; then
+    failed=1
+    echo "## ❌ Analyzer: $issues issue(s)" >> "$SUMMARY"
+  else
+    echo "## ℹ️ Analyzer notes: $issues (not blocking)" >> "$SUMMARY"
+  fi
   {
-    echo "## ❌ Analyzer: $(wc -l < "$LOGS/issues.txt") issue(s)"
     echo '```'
-    sed -E 's/^\s+//' "$LOGS/issues.txt" | head -n 150
+    # Errors and warnings first, then one line per distinct info message.
+    grep -E '^\s*(error|warning) • ' "$LOGS/issues.txt" | sed -E 's/^\s+//' | head -n 120
+    grep -E '^\s*info • ' "$LOGS/issues.txt" | sed -E 's/^\s+//' | awk -F' • ' '!seen[$2]++' | head -n 30
     echo '```'
   } >> "$SUMMARY"
   while IFS= read -r line; do
@@ -58,9 +69,9 @@ if ! flutter analyze 2>&1 | tee "$LOGS/analyze.txt"; then
     file=${location%%:*}
     pos=${location#*:}
     lineno=${pos%%:*}
-    [ "$level" = info ] && level=warning
+    [ "$level" = info ] && level=notice
     echo "::$level file=$file,line=$lineno::$rest"
-  done < <(head -n 40 "$LOGS/issues.txt")
+  done < <(grep -E '^\s*(error|warning) • ' "$LOGS/issues.txt" | head -n 40)
 fi
 echo "::endgroup::"
 

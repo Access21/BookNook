@@ -32,6 +32,7 @@ else
 fi
 
 flutter pub get
+bash tool/ci/prepare_android.sh
 rm -rf dist && mkdir -p dist
 OUT=build/app/outputs/flutter-apk
 
