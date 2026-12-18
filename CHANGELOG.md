@@ -4,6 +4,15 @@ All notable changes to BookNook are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] - 2026-12-18
+
+Build 6. Fixes from the 1.3.0 build checks.
+
+### Fixed
+- The Home search test expected the book title once, but it also appears on the book's generated cover. The test now allows for that (the app itself was fine).
+- Analyzer warning in the book page: the synopsis is now chosen once, with no redundant null check.
+- Analyzer note: the saved-list note on Home uses a null-aware list element.
+
 ## [1.3.0] - 2026-12-18
 
 Build 5. Search any book from Home, with a full book page: ratings, reviews, description and synopsis.

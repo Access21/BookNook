@@ -220,7 +220,7 @@ class _FreeEbooksBrowserState extends ConsumerState<FreeEbooksBrowser> {
                 'Book information from Google Books and Open Library.',
               if (catalog != null)
                 'Free public-domain books from Project Gutenberg.',
-              if (savedNote != null) savedNote,
+              ?savedNote,
             ].join('\n'),
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall,

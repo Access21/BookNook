@@ -141,9 +141,12 @@ class _BookInfoScreenState extends ConsumerState<BookInfoScreen> {
 
     final description = result.description;
     final synopsis = info?.synopsis;
-    final showSynopsis =
+    // Shown only when it adds something to the description.
+    final String? shownSynopsis =
         synopsis != null &&
-        (description == null || !_sameText(description, synopsis));
+            (description == null || !_sameText(description, synopsis))
+        ? synopsis
+        : null;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Book')),
@@ -269,11 +272,11 @@ class _BookInfoScreenState extends ConsumerState<BookInfoScreen> {
                   const SectionHeader(title: 'Description'),
                   SoftCard(child: _LongText(description)),
                 ],
-                if (showSynopsis && synopsis != null) ...[
+                if (shownSynopsis != null) ...[
                   const SectionHeader(title: 'Synopsis'),
-                  SoftCard(child: _LongText(synopsis)),
+                  SoftCard(child: _LongText(shownSynopsis)),
                 ],
-                if (description == null && !showSynopsis) ...[
+                if (description == null && shownSynopsis == null) ...[
                   const SectionHeader(title: 'Synopsis'),
                   SoftCard(
                     child: Text(

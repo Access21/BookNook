@@ -180,16 +180,18 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
 
+    // The title shows on the result and on its generated cover.
     expect(find.text('All books'), findsOneWidget);
-    expect(find.text('The 48 Laws of Power'), findsOneWidget);
+    expect(find.text('The 48 Laws of Power'), findsWidgets);
     expect(find.text('Robert Greene'), findsOneWidget);
     expect(find.text('4.0 · 12 ratings'), findsOneWidget);
 
-    await tester.tap(find.text('The 48 Laws of Power'));
+    await tester.tap(find.text('Robert Greene'));
     await tester.pumpAndSettle();
 
-    // Title, author and pages.
-    expect(find.text('The 48 Laws of Power'), findsOneWidget);
+    // Title, author and pages (the cover repeats title and author).
+    expect(find.text('The 48 Laws of Power'), findsWidgets);
+    expect(find.text('Robert Greene'), findsWidgets);
     expect(find.text('452 pages · 2000'), findsOneWidget);
     expect(find.text('Add to my library'), findsOneWidget);
 
