@@ -5,6 +5,7 @@ import '../../../core/services/network.dart';
 import '../../../core/utils/isbn.dart';
 import '../../../core/utils/languages.dart';
 import '../domain/book_search_result.dart';
+import '../domain/community_info.dart';
 
 /// Searches Google Books and Open Library together and merges the answers.
 ///
@@ -101,7 +102,8 @@ class BookSearchService {
       'limit': '20',
       'fields':
           'key,title,author_name,first_publish_year,isbn,'
-          'number_of_pages_median,cover_i,language,publisher,subject',
+          'number_of_pages_median,cover_i,language,publisher,subject,'
+          'ratings_average,ratings_count',
     });
     return parseOpenLibrary(await Network.getJson(_client, uri));
   }
@@ -194,6 +196,10 @@ class BookSearchService {
       }
       final categories = info['categories'];
       final pageCount = info['pageCount'];
+      final (average, ratings) = _rating(
+        info['averageRating'],
+        info['ratingsCount'],
+      );
       results.add(
         BookSearchResult(
           source: SearchSource.googleBooks,
@@ -210,6 +216,8 @@ class BookSearchService {
               ? _string(categories.first)
               : null,
           coverUrl: cover,
+          averageRating: average,
+          ratingsCount: ratings,
         ),
       );
     }
@@ -247,6 +255,11 @@ class BookSearchService {
           break;
         }
       }
+      final key = _string(doc['key']);
+      final (average, ratings) = _rating(
+        doc['ratings_average'],
+        doc['ratings_count'],
+      );
       final coverId = doc['cover_i'];
       final year = doc['first_publish_year'];
       final pages = doc['number_of_pages_median'];
@@ -270,10 +283,180 @@ class BookSearchService {
           coverUrl: coverId is int && coverId > 0
               ? 'https://covers.openlibrary.org/b/id/$coverId-L.jpg?default=false'
               : null,
+          openLibraryKey: key != null && isWorkKey(key) ? key : null,
+          averageRating: average,
+          ratingsCount: ratings,
         ),
       );
     }
     return results;
+  }
+
+  /// Whether [key] looks like an Open Library work key (`/works/OL123W`).
+  static bool isWorkKey(String key) => RegExp(r'^/works/OL\d+W$').hasMatch(key);
+
+  /// The synopsis of an Open Library work, or null if it has none.
+  Future<String?> openLibrarySynopsis(String workKey) async {
+    if (!isWorkKey(workKey)) {
+      return null;
+    }
+    final json = await Network.getJson(
+      _client,
+      Uri.https('openlibrary.org', '$workKey.json'),
+    );
+    return parseOpenLibrarySynopsis(json);
+  }
+
+  /// Finds the Open Library work of a book: by ISBN first, then by title
+  /// and author. Null when Open Library doesn't know the book.
+  Future<String?> findWorkKey({
+    required String title,
+    String author = '',
+    String? isbn13,
+    String? isbn10,
+  }) async {
+    Future<String?> ask(Map<String, String> query) async {
+      final json = await Network.getJson(
+        _client,
+        Uri.https('openlibrary.org', '/search.json', {
+          ...query,
+          'fields': 'key',
+          'limit': '1',
+        }),
+      );
+      final docs = json is Map ? json['docs'] : null;
+      if (docs is List && docs.isNotEmpty && docs.first is Map) {
+        final key = _string((docs.first as Map)['key']);
+        if (key != null && isWorkKey(key)) {
+          return key;
+        }
+      }
+      return null;
+    }
+
+    final isbn = isbn13 ?? isbn10;
+    if (isbn != null) {
+      final byIsbn = await ask({'isbn': isbn});
+      if (byIsbn != null) {
+        return byIsbn;
+      }
+    }
+    if (title.trim().isEmpty) {
+      return null;
+    }
+    return ask({
+      'title': title.trim(),
+      if (author.trim().isNotEmpty) 'author': author.trim(),
+    });
+  }
+
+  /// Readers' ratings of an Open Library work, or null if it has none.
+  Future<RatingSummary?> openLibraryRatings(String workKey) async {
+    if (!isWorkKey(workKey)) {
+      return null;
+    }
+    final json = await Network.getJson(
+      _client,
+      Uri.https('openlibrary.org', '$workKey/ratings.json'),
+    );
+    return parseRatings(json);
+  }
+
+  /// Ratings, synopsis and work of a book on Open Library. Uses
+  /// [workKey] when known, otherwise looks the book up first.
+  Future<CommunityInfo> communityInfo({
+    String? workKey,
+    required String title,
+    String author = '',
+    String? isbn13,
+    String? isbn10,
+  }) async {
+    final key = workKey != null && isWorkKey(workKey)
+        ? workKey
+        : await findWorkKey(
+            title: title,
+            author: author,
+            isbn13: isbn13,
+            isbn10: isbn10,
+          );
+    if (key == null) {
+      return const CommunityInfo();
+    }
+    final answers = await Future.wait<Object?>([
+      openLibraryRatings(key),
+      openLibrarySynopsis(key),
+    ]);
+    return CommunityInfo(
+      workKey: key,
+      ratings: answers[0] as RatingSummary?,
+      synopsis: answers[1] as String?,
+    );
+  }
+
+  /// Parses Open Library's `ratings.json`:
+  /// `{"summary": {...}, "counts": {"1": 0, ..., "5": 12}}`.
+  static RatingSummary? parseRatings(Object? json) {
+    if (json is! Map) {
+      return null;
+    }
+    final counts = json['counts'];
+    if (counts is! Map) {
+      return null;
+    }
+    final values = [
+      for (var star = 1; star <= 5; star++)
+        switch (counts['$star']) {
+          final int count when count > 0 => count,
+          _ => 0,
+        },
+    ];
+    final summary = RatingSummary(counts: values);
+    return summary.total == 0 ? null : summary;
+  }
+
+  /// A rating from a search answer, if it is usable.
+  static (double?, int?) _rating(Object? average, Object? count) {
+    if (average is! num || average <= 0 || average > 5) {
+      return (null, null);
+    }
+    return (average.toDouble(), count is int && count > 0 ? count : null);
+  }
+
+  /// Reads the `description` of an Open Library work, which is either text
+  /// or `{"type": "/type/text", "value": "..."}`, and tidies its Markdown.
+  static String? parseOpenLibrarySynopsis(Object? json) {
+    if (json is! Map) {
+      return null;
+    }
+    var description = json['description'];
+    if (description is Map) {
+      description = description['value'];
+    }
+    final text = _string(description);
+    if (text == null) {
+      return null;
+    }
+    var cleaned = text.replaceAll('\r\n', '\n');
+    // A line of dashes starts a list of links ("See also", sources).
+    final dashes = RegExp(r'\n\s*-{3,}').firstMatch(cleaned);
+    if (dashes != null) {
+      cleaned = cleaned.substring(0, dashes.start);
+    }
+    cleaned = cleaned
+        // [text](https://link) and [text][1] → text
+        .replaceAllMapped(
+          RegExp(r'\[([^\]]+)\]\((?:[^)]*)\)'),
+          (match) => match.group(1)!,
+        )
+        .replaceAllMapped(
+          RegExp(r'\[([^\]]+)\]\[\d+\]'),
+          (match) => match.group(1)!,
+        )
+        // Reference lines such as "[1]: https://..."
+        .replaceAll(RegExp(r'^\s*\[\d+\]:.*$', multiLine: true), '')
+        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+        .trim();
+    return cleaned.isEmpty ? null : cleaned;
   }
 
   static String? _string(Object? value) {

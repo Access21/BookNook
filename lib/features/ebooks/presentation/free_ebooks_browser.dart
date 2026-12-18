@@ -5,11 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/network.dart';
 import '../../../core/utils/app_dates.dart';
+import '../../../core/utils/isbn.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/book_cover.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/page_controls.dart';
+import '../../search/domain/book_search_result.dart';
+import '../../search/presentation/book_info_screen.dart';
+import '../../search/presentation/book_result_tile.dart';
+import '../../search/search_providers.dart';
 import '../data/catalog_cache.dart';
 import '../domain/free_ebook.dart';
 import '../ebook_providers.dart';
@@ -17,11 +22,22 @@ import 'free_ebook_details_screen.dart';
 
 /// Search box, a grid of free classics, and First / Back / Next / Last
 /// paging (up to 10 pages). Used on Home and on the Free ebooks screen.
+///
+/// With [searchAllBooks] (Home), a search also finds any book on Google
+/// Books and Open Library, each opening a page with its synopsis, and the
+/// free classics matching the search are listed under them.
 class FreeEbooksBrowser extends ConsumerStatefulWidget {
-  const FreeEbooksBrowser({super.key, this.header});
+  const FreeEbooksBrowser({
+    super.key,
+    this.header,
+    this.searchAllBooks = false,
+  });
 
   /// Scrolls together with the grid, above the search box.
   final Widget? header;
+
+  /// Whether searches also cover every book, not just free classics.
+  final bool searchAllBooks;
 
   @override
   ConsumerState<FreeEbooksBrowser> createState() => _FreeEbooksBrowserState();
@@ -36,6 +52,22 @@ class _FreeEbooksBrowserState extends ConsumerState<FreeEbooksBrowser> {
   /// Popular pages already asked for ahead of time.
   final Set<int> _prefetched = {};
 
+  /// Found books shown before "Show all".
+  static const int _booksPreview = 6;
+  bool _showAllBooks = false;
+
+  bool get _searchingAll => widget.searchAllBooks && _query.isNotEmpty;
+
+  /// ISBN searches only make sense for the book services: Project
+  /// Gutenberg books have no ISBNs.
+  bool get _skipFree {
+    if (!_searchingAll) {
+      return false;
+    }
+    final isbn = Isbn.normalize(_query);
+    return Isbn.isValidIsbn13(isbn) || Isbn.isValidIsbn10(isbn);
+  }
+
   @override
   void dispose() {
     _search.dispose();
@@ -48,6 +80,7 @@ class _FreeEbooksBrowserState extends ConsumerState<FreeEbooksBrowser> {
     setState(() {
       _query = _search.text.trim();
       _page = 1;
+      _showAllBooks = false;
     });
   }
 
@@ -99,10 +132,12 @@ class _FreeEbooksBrowserState extends ConsumerState<FreeEbooksBrowser> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final catalog = _query.isEmpty
+    final AsyncValue<EbookCatalog>? catalog = _skipFree
+        ? null
+        : _query.isEmpty
         ? ref.watch(popularEbooksPageProvider(_page))
         : ref.watch(ebookSearchPageProvider((query: _query, page: _page)));
-    final savedNote = catalog.when<String?>(
+    final savedNote = catalog?.when<String?>(
       data: _savedNote,
       loading: () => null,
       error: (_, _) => null,
@@ -125,7 +160,9 @@ class _FreeEbooksBrowserState extends ConsumerState<FreeEbooksBrowser> {
               onSubmitted: (_) => _submit(),
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
-                hintText: 'Search free classics by title or author',
+                hintText: widget.searchAllBooks
+                    ? 'Search any book by title, author or ISBN'
+                    : 'Search free classics by title or author',
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _search.text.isEmpty && _query.isEmpty
                     ? null
@@ -154,11 +191,21 @@ class _FreeEbooksBrowserState extends ConsumerState<FreeEbooksBrowser> {
           ),
         ),
       ),
-      ...catalog.when<List<Widget>>(
-        loading: () => [const SliverToBoxAdapter(child: CatalogLoading())],
-        error: (error, _) => [_message(Network.describe(error))],
-        data: (result) => _results(result),
-      ),
+      if (_searchingAll) ...[
+        _sectionTitle('All books', 'Tap a book to read its synopsis.'),
+        ..._bookSlivers(),
+        if (catalog != null)
+          _sectionTitle(
+            'Free to read',
+            'Classics from Project Gutenberg you can read in the app.',
+          ),
+      ],
+      if (catalog != null)
+        ...catalog.when<List<Widget>>(
+          loading: () => [const SliverToBoxAdapter(child: CatalogLoading())],
+          error: (error, _) => [_message(Network.describe(error))],
+          data: (result) => _results(result),
+        ),
       SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
@@ -169,7 +216,10 @@ class _FreeEbooksBrowserState extends ConsumerState<FreeEbooksBrowser> {
           ),
           child: Text(
             [
-              'Free public-domain books from Project Gutenberg.',
+              if (_searchingAll)
+                'Book information from Google Books and Open Library.',
+              if (catalog != null)
+                'Free public-domain books from Project Gutenberg.',
               if (savedNote != null) savedNote,
             ].join('\n'),
             textAlign: TextAlign.center,
@@ -193,7 +243,119 @@ class _FreeEbooksBrowserState extends ConsumerState<FreeEbooksBrowser> {
         'It updates when the catalog answers.';
   }
 
-  Widget _message(String text) {
+  Widget _sectionTitle(String title, String subtitle) {
+    final theme = Theme.of(context);
+    return SliverToBoxAdapter(
+      child: ContentFrame(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.md,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: theme.textTheme.titleMedium),
+              Text(subtitle, style: theme.textTheme.bodySmall),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Books from Google Books and Open Library matching the search.
+  List<Widget> _bookSlivers() {
+    final query = _query;
+    void retry() => ref.invalidate(anyBookSearchProvider(query));
+    return ref
+        .watch(anyBookSearchProvider(query))
+        .when<List<Widget>>(
+          loading: () => [
+            const SliverToBoxAdapter(
+              child: SizedBox(
+                height: 160,
+                child: LoadingView(label: 'Searching books'),
+              ),
+            ),
+          ],
+          error: (error, _) => [
+            _message(Network.describe(error), onRetry: retry),
+          ],
+          data: (outcome) => _bookResults(outcome, retry),
+        );
+  }
+
+  List<Widget> _bookResults(SearchOutcome outcome, VoidCallback retry) {
+    final theme = Theme.of(context);
+    final error = outcome.error;
+    if (outcome.results.isEmpty) {
+      if (error != null) {
+        return [_message(Network.describe(error), onRetry: retry)];
+      }
+      return [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Text(
+              'No books found. Try other words, the author\'s name or the '
+              'ISBN.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium,
+            ),
+          ),
+        ),
+      ];
+    }
+    final visible = _showAllBooks
+        ? outcome.results
+        : outcome.results.take(_booksPreview).toList(growable: false);
+    return [
+      SliverList.builder(
+        itemCount: visible.length,
+        itemBuilder: (context, index) => ContentFrame(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              0,
+              AppSpacing.lg,
+              AppSpacing.md,
+            ),
+            child: BookResultTile(
+              result: visible[index],
+              onTap: () => openBookInfo(context, visible[index]),
+            ),
+          ),
+        ),
+      ),
+      if (outcome.results.length > visible.length)
+        SliverToBoxAdapter(
+          child: Center(
+            child: TextButton.icon(
+              onPressed: () => setState(() => _showAllBooks = true),
+              icon: const Icon(Icons.expand_more_rounded),
+              label: Text('Show all ${outcome.results.length} books'),
+            ),
+          ),
+        ),
+      if (outcome.failedSources.isNotEmpty)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: Text(
+              '${outcome.failedSources.map((s) => s.label).join(' and ')} '
+              'didn\'t answer, so some books may be missing.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+        ),
+    ];
+  }
+
+  Widget _message(String text, {VoidCallback? onRetry}) {
     return SliverToBoxAdapter(
       child: ContentFrame(
         child: Padding(
@@ -206,7 +368,7 @@ class _FreeEbooksBrowserState extends ConsumerState<FreeEbooksBrowser> {
                 Text(text, textAlign: TextAlign.center),
                 const SizedBox(height: AppSpacing.sm),
                 OutlinedButton.icon(
-                  onPressed: _retry,
+                  onPressed: onRetry ?? _retry,
                   icon: const Icon(Icons.refresh_rounded),
                   label: const Text('Try again'),
                 ),
@@ -230,9 +392,12 @@ class _FreeEbooksBrowserState extends ConsumerState<FreeEbooksBrowser> {
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.xl),
             child: Text(
-              'No free ebooks found. Project Gutenberg has older, '
-              'public-domain books: try a classic title or author, like '
-              '"Austen" or "Sherlock".',
+              _searchingAll
+                  ? 'No free edition. Free books here are older, '
+                        'public-domain classics.'
+                  : 'No free ebooks found. Project Gutenberg has older, '
+                        'public-domain books: try a classic title or author, '
+                        'like "Austen" or "Sherlock".',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium,
             ),

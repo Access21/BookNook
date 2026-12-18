@@ -17,6 +17,10 @@ and statistics on your device, with no account and no subscription.
 - **Find books online:** search Google Books and Open Library by title,
   author or ISBN, or scan the barcode with the camera. Details and cover are
   filled in, and you can correct anything before saving.
+- **Search any book on Home:** type a title, author or ISBN in Home's
+  search box to find any book. Each book has a page with its pages,
+  description and synopsis, readers' ratings with a 5★ to 1★ breakdown, and
+  your own rating and review; add it to your library in one tap.
 - **Free classics on Home:** Home opens on a searchable grid of popular
   public-domain classics from Project Gutenberg, with First / Back / Next /
   Last paging (up to 10 pages). Each classic has its own page where you can

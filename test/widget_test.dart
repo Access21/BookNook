@@ -9,6 +9,7 @@ import 'package:booknook/features/ebooks/data/catalog_cache.dart';
 import 'package:booknook/features/ebooks/domain/ebook_record.dart';
 import 'package:booknook/features/ebooks/ebook_providers.dart';
 import 'package:booknook/features/library/library_providers.dart';
+import 'package:booknook/features/search/search_providers.dart';
 import 'package:booknook/features/settings/data/settings_store.dart';
 import 'package:booknook/features/settings/settings_providers.dart';
 import 'package:booknook/features/statistics/domain/reading_stats.dart';
@@ -40,14 +41,62 @@ const _catalogJson = {
   ],
 };
 
-/// Answers every catalog request with one page of [_catalogJson].
-http.Client _catalogClient() => MockClient(
-  (request) async => http.Response(
-    jsonEncode(_catalogJson),
+const _googleJson = {
+  'items': [
+    {
+      'volumeInfo': {
+        'title': 'The 48 Laws of Power',
+        'authors': ['Robert Greene'],
+        'publishedDate': '2000',
+        'pageCount': 452,
+        'description': '<p>Amoral, cunning and ruthless.</p>',
+        'averageRating': 4,
+        'ratingsCount': 12,
+        'industryIdentifiers': [
+          {'type': 'ISBN_13', 'identifier': '9780140280197'},
+        ],
+      },
+    },
+  ],
+};
+
+/// Open Library: general searches find nothing (so results come from
+/// Google Books), but looking a book up finds its work, with ratings
+/// (10 in all: five 5★, three 4★, one 3★, one 2★) and a synopsis.
+Object _openLibraryAnswer(Uri url) {
+  if (url.path.endsWith('/ratings.json')) {
+    return {
+      'summary': {'average': 4.2, 'count': 10},
+      'counts': {'1': 0, '2': 1, '3': 1, '4': 3, '5': 5},
+    };
+  }
+  if (url.path.startsWith('/works/')) {
+    return {'description': 'A synopsis from Open Library.'};
+  }
+  if (url.queryParameters.containsKey('q')) {
+    return {'docs': <Object>[]};
+  }
+  return {
+    'docs': [
+      {'key': '/works/OL1W'},
+    ],
+  };
+}
+
+/// Answers like the book services: one Gutendex page of [_catalogJson],
+/// one Google Books result, and Open Library as above.
+http.Client _catalogClient() => MockClient((request) async {
+  final Object body = switch (request.url.host) {
+    'www.googleapis.com' => _googleJson,
+    'openlibrary.org' => _openLibraryAnswer(request.url),
+    _ => _catalogJson,
+  };
+  return http.Response(
+    jsonEncode(body),
     200,
     headers: {'content-type': 'application/json'},
-  ),
-);
+  );
+});
 
 /// Runs the real app UI with an empty library and no database.
 Widget buildApp({Map<String, String>? settings}) {
@@ -68,6 +117,7 @@ Widget buildApp({Map<String, String>? settings}) {
       httpClientProvider.overrideWithValue(_catalogClient()),
       catalogCacheProvider.overrideWithValue(InMemoryCatalogCache()),
       catalogBookProvider.overrideWith((ref, sourceId) async => null),
+      libraryMatchProvider.overrideWith((ref, key) async => null),
       downloadedEbooksProvider.overrideWith((ref) async => <DownloadedEbook>[]),
       downloadedEbookIdsProvider.overrideWith((ref) async => <String>{}),
     ],
@@ -110,6 +160,57 @@ void main() {
     await tester.tap(find.text('My reading'));
     await tester.pumpAndSettle();
     expect(find.text('Your nook is waiting'), findsOneWidget);
+  });
+
+  testWidgets('home search finds any book and shows its synopsis', (
+    tester,
+  ) async {
+    usePhoneScreen(tester);
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+
+    expect(
+      find.widgetWithText(
+        TextField,
+        'Search any book by title, author or ISBN',
+      ),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byType(TextField).first, '48 laws of power');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    expect(find.text('All books'), findsOneWidget);
+    expect(find.text('The 48 Laws of Power'), findsOneWidget);
+    expect(find.text('Robert Greene'), findsOneWidget);
+    expect(find.text('4.0 · 12 ratings'), findsOneWidget);
+
+    await tester.tap(find.text('The 48 Laws of Power'));
+    await tester.pumpAndSettle();
+
+    // Title, author and pages.
+    expect(find.text('The 48 Laws of Power'), findsOneWidget);
+    expect(find.text('452 pages · 2000'), findsOneWidget);
+    expect(find.text('Add to my library'), findsOneWidget);
+
+    // Readers' ratings with the 5 to 1 star breakdown.
+    expect(find.text('Ratings'), findsOneWidget);
+    expect(find.text('4.20'), findsOneWidget);
+    expect(find.text('based on 10 ratings'), findsOneWidget);
+    expect(find.text('50% (5)'), findsOneWidget);
+    expect(find.text('30% (3)'), findsOneWidget);
+    expect(find.text('0% (0)'), findsOneWidget);
+
+    // Your own rating and review.
+    expect(find.text('Your review'), findsOneWidget);
+    expect(find.text('Save review'), findsOneWidget);
+
+    // Description from Google Books, synopsis from Open Library.
+    expect(find.text('Description'), findsOneWidget);
+    expect(find.text('Amoral, cunning and ruthless.'), findsOneWidget);
+    expect(find.text('Synopsis'), findsOneWidget);
+    expect(find.text('A synopsis from Open Library.'), findsOneWidget);
+    expect(find.text('9780140280197'), findsOneWidget);
   });
 
   testWidgets('a free classic opens with rating, comment and start reading', (

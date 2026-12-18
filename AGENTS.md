@@ -44,6 +44,13 @@ CHANGELOG.md before changing anything.
   retry endlessly.
 - Free ebooks must be public domain (Project Gutenberg via Gutendex with
   `copyright=false`). Never add sources of copyrighted ebooks.
+- Home search (`FreeEbooksBrowser(searchAllBooks: true)`) asks Google Books
+  and Open Library first (fast) and Gutendex below it. Book pages
+  (`BookInfoScreen`) look the book up on Open Library (`communityInfo`:
+  work key by ISBN, then title/author) for readers' ratings
+  (`/works/OL…W/ratings.json`, counts per star) and the synopsis.
+  Never add sources of copyrighted ebook files: found books are for
+  tracking (synopsis, details, add to library), not for reading.
 - Gutendex is free and often slow (30 s+ answers happen). `GutendexApi`
   waits up to 40 s and tries twice. Popular pages are saved in the
   `catalog_cache` table (`CatalogCache`) and shown from there first; keep

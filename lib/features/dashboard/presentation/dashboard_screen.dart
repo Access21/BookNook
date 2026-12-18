@@ -89,7 +89,10 @@ class DashboardScreen extends ConsumerWidget {
             Expanded(
               child: IndexedStack(
                 index: view.index,
-                children: const [FreeEbooksBrowser(), _MyReading()],
+                children: const [
+                  FreeEbooksBrowser(searchAllBooks: true),
+                  _MyReading(),
+                ],
               ),
             ),
           ],

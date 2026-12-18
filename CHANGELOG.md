@@ -4,6 +4,27 @@ All notable changes to BookNook are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-18
+
+Build 5. Search any book from Home, with a full book page: ratings, reviews, description and synopsis.
+
+### Added
+- **Search any book on Home**: the search box now finds any book by title, author or ISBN (from Google Books and Open Library), not only free classics. Results appear in seconds under **All books**, with the cover, author, year, readers' average rating and the start of the description. Free classics that match are still listed below under **Free to read**.
+- **Book page** (tap a found book):
+  - Title, author, pages and year, with the cover, genre and language.
+  - **Ratings**: the readers' average (for example 3.78), how many ratings it is based on, and a bar for each star value from 5★ down to 1★ with its percentage and count. Ratings come from Open Library readers; when Open Library has none, the Google Books average is shown instead.
+  - **Your review**: tap the stars to rate it and write your own review. Rating or reviewing adds the book to your library (as Want to Read) if it isn't there yet.
+  - **Description** (from Google Books) and **Synopsis** (from Open Library), folded with **Show more** when long. When both say the same thing, only one is shown.
+  - Details: pages, published, publisher, language, genre and ISBN.
+  - **Add to my library** opens the add form already filled in, synopsis included. If the book is already in your library, the page says so and opens it instead.
+- Tests for the ratings breakdown, the Open Library lookups and the new Home search and book page.
+
+### Changed
+- Add Book → Search online works as before (tap a result to add it).
+
+### Notes
+- Written reviews by other readers aren't included: Google Books and Open Library don't share them, and Goodreads and StoryGraph have no public API. "Your review" is your own, saved with the book.
+
 ## [1.2.1] - 2026-12-18
 
 Build 4. Free classics load reliably, and updates keep your data.

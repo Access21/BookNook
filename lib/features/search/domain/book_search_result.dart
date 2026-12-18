@@ -30,6 +30,9 @@ class BookSearchResult {
     this.language,
     this.genre,
     this.coverUrl,
+    this.openLibraryKey,
+    this.averageRating,
+    this.ratingsCount,
   });
 
   final SearchSource source;
@@ -46,6 +49,19 @@ class BookSearchResult {
   final String? language;
   final String? genre;
   final String? coverUrl;
+
+  /// Open Library work key such as `/works/OL82563W`, used to fetch the
+  /// synopsis when the search answer had none.
+  final String? openLibraryKey;
+
+  /// Readers' average star rating (1-5) reported by the search service.
+  final double? averageRating;
+
+  /// How many ratings [averageRating] is based on.
+  final int? ratingsCount;
+
+  /// The first author, used to look the book up elsewhere.
+  String get firstAuthor => authors.isEmpty ? '' : authors.first;
 
   String get authorLine => authors.join(', ');
 
@@ -74,6 +90,24 @@ class BookSearchResult {
       language: language ?? other.language,
       genre: genre ?? other.genre,
       coverUrl: coverUrl ?? other.coverUrl,
+      openLibraryKey: openLibraryKey ?? other.openLibraryKey,
+      // Keep the rating based on more readers.
+      averageRating: (ratingsCount ?? 0) >= (other.ratingsCount ?? 0)
+          ? averageRating ?? other.averageRating
+          : other.averageRating,
+      ratingsCount: (ratingsCount ?? 0) >= (other.ratingsCount ?? 0)
+          ? ratingsCount ?? other.ratingsCount
+          : other.ratingsCount,
+    );
+  }
+
+  /// This result with [synopsis] as its description, when it had none.
+  BookSearchResult withSynopsis(String? synopsis) {
+    if (description != null || synopsis == null || synopsis.trim().isEmpty) {
+      return this;
+    }
+    return mergeWith(
+      BookSearchResult(source: source, title: '', description: synopsis),
     );
   }
 

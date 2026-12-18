@@ -52,6 +52,7 @@ const _openLibraryJson = {
       'publisher': ['Bloomsbury Publishing'],
     },
     {
+      'key': '/works/OL5735363W',
       'title': 'Jonathan Strange & Mr Norrell',
       'author_name': ['Susanna Clarke'],
       'first_publish_year': 2004,
@@ -174,6 +175,228 @@ void main() {
       expect(book.title, 'Found by ISBN');
       expect(book.isbn13, '9780306406157');
       expect(book.isbn10, '0306406152');
+    });
+  });
+
+  group('synopsis', () {
+    test('Open Library work keys are kept, other keys ignored', () {
+      final results = BookSearchService.parseOpenLibrary(_openLibraryJson);
+      expect(results.first.openLibraryKey, isNull);
+      expect(results.last.openLibraryKey, '/works/OL5735363W');
+      expect(BookSearchService.isWorkKey('/works/OL1W'), isTrue);
+      expect(BookSearchService.isWorkKey('/books/OL1M'), isFalse);
+      expect(BookSearchService.isWorkKey('/works/OL1W/../x'), isFalse);
+    });
+
+    test('merging keeps the work key from either side', () {
+      const google = BookSearchResult(
+        source: SearchSource.googleBooks,
+        title: 'Piranesi',
+      );
+      const openLibrary = BookSearchResult(
+        source: SearchSource.openLibrary,
+        title: 'Piranesi',
+        openLibraryKey: '/works/OL1W',
+      );
+      expect(google.mergeWith(openLibrary).openLibraryKey, '/works/OL1W');
+    });
+
+    test('Open Library descriptions are read in both shapes', () {
+      expect(
+        BookSearchService.parseOpenLibrarySynopsis({
+          'description': 'Plain text.',
+        }),
+        'Plain text.',
+      );
+      expect(
+        BookSearchService.parseOpenLibrarySynopsis({
+          'description': {'type': '/type/text', 'value': 'Typed text.'},
+        }),
+        'Typed text.',
+      );
+      expect(
+        BookSearchService.parseOpenLibrarySynopsis({'title': 'x'}),
+        isNull,
+      );
+      expect(BookSearchService.parseOpenLibrarySynopsis('nonsense'), isNull);
+    });
+
+    test('Markdown links and source lists are tidied away', () {
+      final text = BookSearchService.parseOpenLibrarySynopsis({
+        'description':
+            'A tale of [magic](https://example.com) in [England][1].\r\n\r\n'
+            '----------\r\nSee also:\r\n[1]: https://example.com/england',
+      });
+      expect(text, 'A tale of magic in England.');
+    });
+
+    test('a fetched synopsis fills only a missing description', () {
+      const empty = BookSearchResult(
+        source: SearchSource.openLibrary,
+        title: 'Piranesi',
+      );
+      expect(empty.withSynopsis('Found.').description, 'Found.');
+      expect(empty.withSynopsis(null).description, isNull);
+      const described = BookSearchResult(
+        source: SearchSource.googleBooks,
+        title: 'Piranesi',
+        description: 'Original.',
+      );
+      expect(described.withSynopsis('Other.').description, 'Original.');
+    });
+
+    test('the synopsis is fetched from the work page', () async {
+      Uri? asked;
+      final client = MockClient((request) async {
+        asked = request.url;
+        return _json({'description': 'Fetched.'});
+      });
+      final service = BookSearchService(client);
+      expect(await service.openLibrarySynopsis('/works/OL1W'), 'Fetched.');
+      expect(asked.toString(), 'https://openlibrary.org/works/OL1W.json');
+      expect(await service.openLibrarySynopsis('/not/a/work'), isNull);
+    });
+  });
+
+  group('ratings', () {
+    test('Open Library ratings give a 5 to 1 star breakdown', () {
+      final ratings = BookSearchService.parseRatings({
+        'summary': {'average': 4.2, 'count': 10},
+        'counts': {'1': 0, '2': 1, '3': 1, '4': 3, '5': 5},
+      })!;
+      expect(ratings.total, 10);
+      expect(ratings.average, closeTo(4.2, 0.0001));
+      expect(ratings.countFor(5), 5);
+      expect(ratings.countFor(1), 0);
+      expect(ratings.shareOf(4), closeTo(0.3, 0.0001));
+    });
+
+    test('a book nobody rated has no ratings', () {
+      expect(
+        BookSearchService.parseRatings({
+          'summary': {'average': null, 'count': 0},
+          'counts': {'1': 0, '2': 0, '3': 0, '4': 0, '5': 0},
+        }),
+        isNull,
+      );
+      expect(BookSearchService.parseRatings({'counts': 'x'}), isNull);
+      expect(BookSearchService.parseRatings(null), isNull);
+    });
+
+    test('odd counts are ignored', () {
+      final ratings = BookSearchService.parseRatings({
+        'counts': {'1': -4, '2': 'two', '5': 2},
+      })!;
+      expect(ratings.counts, [0, 0, 0, 0, 2]);
+      expect(ratings.average, 5);
+    });
+
+    test('search answers carry the readers\' average', () {
+      final google = BookSearchService.parseGoogleBooks({
+        'items': [
+          {
+            'volumeInfo': {
+              'title': 'Rated',
+              'averageRating': 3.5,
+              'ratingsCount': 40,
+            },
+          },
+          {
+            'volumeInfo': {'title': 'Odd', 'averageRating': 9},
+          },
+        ],
+      });
+      expect(google.first.averageRating, 3.5);
+      expect(google.first.ratingsCount, 40);
+      expect(google.last.averageRating, isNull);
+      final openLibrary = BookSearchService.parseOpenLibrary({
+        'docs': [
+          {'title': 'Rated', 'ratings_average': 4.25, 'ratings_count': 8},
+        ],
+      });
+      expect(openLibrary.single.averageRating, 4.25);
+      expect(openLibrary.single.ratingsCount, 8);
+    });
+
+    test('merging keeps the rating based on more readers', () {
+      const few = BookSearchResult(
+        source: SearchSource.googleBooks,
+        title: 'X',
+        averageRating: 5,
+        ratingsCount: 2,
+      );
+      const many = BookSearchResult(
+        source: SearchSource.openLibrary,
+        title: 'X',
+        averageRating: 3.9,
+        ratingsCount: 900,
+      );
+      final merged = few.mergeWith(many);
+      expect(merged.averageRating, 3.9);
+      expect(merged.ratingsCount, 900);
+    });
+
+    test('a book is found on Open Library by ISBN, then by title', () async {
+      final asked = <Map<String, String>>[];
+      final client = MockClient((request) async {
+        final query = request.url.queryParameters;
+        if (request.url.path == '/search.json') {
+          asked.add(query);
+          // Nothing by ISBN; found by title and author.
+          return _json({
+            'docs': query.containsKey('isbn')
+                ? <Object>[]
+                : [
+                    {'key': '/works/OL7W'},
+                  ],
+          });
+        }
+        if (request.url.path == '/works/OL7W/ratings.json') {
+          return _json({
+            'counts': {'1': 1, '2': 0, '3': 0, '4': 0, '5': 3},
+          });
+        }
+        return _json({'description': 'Seven.'});
+      });
+      final info = await BookSearchService(client).communityInfo(
+        title: 'Seven',
+        author: 'An Author',
+        isbn13: '9780306406157',
+      );
+      expect(asked.first['isbn'], '9780306406157');
+      expect(asked.last['title'], 'Seven');
+      expect(asked.last['author'], 'An Author');
+      expect(info.workKey, '/works/OL7W');
+      expect(info.ratings!.total, 4);
+      expect(info.ratings!.average, 4);
+      expect(info.synopsis, 'Seven.');
+    });
+
+    test('a known work is not looked up again', () async {
+      final paths = <String>[];
+      final client = MockClient((request) async {
+        paths.add(request.url.path);
+        return _json({'description': 'Known.'});
+      });
+      final info = await BookSearchService(
+        client,
+      ).communityInfo(workKey: '/works/OL9W', title: 'Known');
+      expect(
+        paths,
+        unorderedEquals(['/works/OL9W/ratings.json', '/works/OL9W.json']),
+      );
+      expect(info.ratings, isNull);
+      expect(info.synopsis, 'Known.');
+    });
+
+    test('a book Open Library doesn\'t know has no community info', () async {
+      final client = MockClient((request) async => _json({'docs': <Object>[]}));
+      final info = await BookSearchService(
+        client,
+      ).communityInfo(title: 'Unknown');
+      expect(info.workKey, isNull);
+      expect(info.ratings, isNull);
+      expect(info.error, isNull);
     });
   });
 
