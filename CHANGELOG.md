@@ -4,6 +4,24 @@ All notable changes to BookNook are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-18
+
+Build 7. Home shows popular books of every kind, and free classics load in seconds.
+
+### Added
+- **Discover on Home** (replaces the Free classics switch): **Most popular** shows the books trending with Open Library readers this month, new and old, with covers, ratings and **First · Back · Page X of 10 · Next · Last** paging. Pages are saved on the phone, so Home opens at once next time and works offline.
+- Tapping any book opens its full page: title, author, pages and year, readers' ratings with the 5★ to 1★ breakdown, your own rating and review, **Description** and **Synopsis**, and details.
+- **Read free** on a book's page when a free Project Gutenberg edition exists (popular classics carry a "Free" label on their cover).
+- Book pages fetch a missing **description** from Google Books (matched by title and author).
+- Searching on Home shows **All books** first and, when there are any, a few **Free to read** classics with **See all free results**.
+
+### Changed
+- Free classics (Home search and Add Book → Free ebooks) now come from **Open Library**, which lists every work that has a Project Gutenberg edition. The slow Gutendex service is no longer used at all. Book texts and covers still download straight from Project Gutenberg.
+- Downloading a classic again from its book page goes straight to Project Gutenberg.
+
+### Removed
+- Gutendex (the service behind "The service took too long to answer").
+
 ## [1.3.1] - 2026-12-18
 
 Build 6. Fixes from the 1.3.0 build checks.

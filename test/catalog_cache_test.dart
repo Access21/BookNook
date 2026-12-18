@@ -4,7 +4,7 @@ import 'package:booknook/core/database/migrations.dart';
 import 'package:booknook/core/services/network.dart';
 import 'package:booknook/features/ebooks/data/catalog_cache.dart';
 import 'package:booknook/features/ebooks/data/ebook_repository.dart';
-import 'package:booknook/features/ebooks/data/gutendex_api.dart';
+import 'package:booknook/features/ebooks/data/open_library_free_books.dart';
 import 'package:booknook/features/ebooks/domain/ebook_record.dart';
 import 'package:booknook/features/ebooks/domain/free_ebook.dart';
 import 'package:booknook/features/ebooks/ebook_providers.dart';
@@ -17,35 +17,29 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'helpers/test_database.dart';
 
-Map<String, Object?> _gutendexBook(int id, String title) => {
-  'id': id,
+Map<String, Object?> _openLibraryWork(int id, String title) => {
+  'key': '/works/OL${id}W',
   'title': title,
-  'authors': [
-    {'name': 'Austen, Jane'},
-  ],
-  'languages': ['en'],
-  'subjects': ['Courtship -- Fiction'],
-  'bookshelves': ['Category: Novels'],
-  'summaries': ['A summary.'],
-  'formats': {
-    'text/plain; charset=utf-8':
-        'https://www.gutenberg.org/ebooks/$id.txt.utf-8',
-    'image/jpeg':
-        'https://www.gutenberg.org/cache/epub/$id/pg$id.cover.medium.jpg',
-  },
-  'download_count': 1234,
+  'author_name': ['Jane Austen'],
+  'language': ['eng'],
+  'subject': ['Courtship -- Fiction'],
+  'cover_i': 777,
+  'id_project_gutenberg': ['$id'],
 };
 
-String _gutendexPage(String title, {int count = 64}) => jsonEncode({
-  'count': count,
-  'results': [_gutendexBook(1342, title)],
+String _openLibraryPage(String title, {int count = 64}) => jsonEncode({
+  'numFound': count,
+  'docs': [_openLibraryWork(1342, title)],
 });
 
 http.Response _json(String body) =>
     http.Response(body, 200, headers: {'content-type': 'application/json'});
 
 EbookCatalog _catalog(String title, {int page = 1}) =>
-    EbookCatalog.fromGutendex(jsonDecode(_gutendexPage(title)), page: page);
+    EbookCatalog.fromOpenLibrary(
+      jsonDecode(_openLibraryPage(title)),
+      page: page,
+    );
 
 void main() {
   group('saved catalog pages', () {
@@ -66,9 +60,8 @@ void main() {
       expect(book.authors, ['Jane Austen']);
       expect(book.textUrl, before.textUrl);
       expect(book.coverUrl, before.coverUrl);
-      expect(book.summary, 'A summary.');
       expect(book.genre, before.genre);
-      expect(book.downloadCount, 1234);
+      expect(book.languageLabel, 'English');
     });
 
     test('unusable saved data is ignored', () {
@@ -135,16 +128,16 @@ void main() {
     });
   });
 
-  group('slow catalog service', () {
+  group('free classics from Open Library', () {
     test('a failed request is tried a second time', () async {
       var calls = 0;
       final client = MockClient((request) async {
         calls++;
         return calls == 1
             ? http.Response('busy', 503)
-            : _json(_gutendexPage('Second try'));
+            : _json(_openLibraryPage('Second try'));
       });
-      final api = GutendexApi(client, retryDelay: Duration.zero);
+      final api = OpenLibraryFreeBooks(client, retryDelay: Duration.zero);
       final page = await api.popularPage(1);
       expect(calls, 2);
       expect(page.books.single.title, 'Second try');
@@ -156,7 +149,7 @@ void main() {
         calls++;
         return http.Response('busy', 503);
       });
-      final api = GutendexApi(client, retryDelay: Duration.zero);
+      final api = OpenLibraryFreeBooks(client, retryDelay: Duration.zero);
       await expectLater(
         api.popularPage(1),
         throwsA(
@@ -167,7 +160,7 @@ void main() {
           ),
         ),
       );
-      expect(calls, GutendexApi.attempts);
+      expect(calls, 2);
     });
 
     test('a slow answer times out and is retried', () async {
@@ -177,9 +170,9 @@ void main() {
         if (calls == 1) {
           await Future<void>.delayed(const Duration(milliseconds: 200));
         }
-        return _json(_gutendexPage('Quick second answer'));
+        return _json(_openLibraryPage('Quick second answer'));
       });
-      final api = GutendexApi(
+      final api = OpenLibraryFreeBooks(
         client,
         timeout: const Duration(milliseconds: 50),
         retryDelay: Duration.zero,
@@ -190,29 +183,50 @@ void main() {
       expect(page.books.single.title, 'Quick second answer');
     });
 
-    test('a missing book is not retried', () async {
+    test('an unexpected answer is not retried', () async {
       var calls = 0;
       final client = MockClient((request) async {
         calls++;
         return http.Response('not found', 404);
       });
-      final api = GutendexApi(client, retryDelay: Duration.zero);
-      expect(await api.book(5), isNull);
+      final api = OpenLibraryFreeBooks(client, retryDelay: Duration.zero);
+      await expectLater(api.popularPage(1), throwsA(isA<NetworkException>()));
       expect(calls, 1);
     });
 
-    test('the request no longer filters by file type', () async {
+    test(
+      'popular asks for the most-read works with a Gutenberg edition',
+      () async {
+        Uri? asked;
+        final client = MockClient((request) async {
+          asked = request.url;
+          return _json(_openLibraryPage('Any'));
+        });
+        await OpenLibraryFreeBooks(client).popularPage(2);
+        expect(asked!.host, 'openlibrary.org');
+        expect(asked!.path, '/search.json');
+        final query = asked!.queryParameters;
+        expect(query['q'], 'ebook_provider:project_gutenberg');
+        expect(query['language'], 'eng');
+        expect(query['sort'], 'readinglog');
+        expect(query['page'], '2');
+        expect(query['limit'], '${EbookCatalog.pageSize}');
+        expect(query['fields'], contains('id_project_gutenberg'));
+      },
+    );
+
+    test('a search keeps the words and the Gutenberg filter', () async {
       Uri? asked;
       final client = MockClient((request) async {
         asked = request.url;
-        return _json(_gutendexPage('Any'));
+        return _json(_openLibraryPage('Any'));
       });
-      await GutendexApi(client).popularPage(2);
-      expect(asked!.queryParameters, {
-        'languages': 'en',
-        'copyright': 'false',
-        'page': '2',
-      });
+      await OpenLibraryFreeBooks(client).searchPage('  austen ', 1);
+      expect(
+        asked!.queryParameters['q'],
+        'austen ebook_provider:project_gutenberg',
+      );
+      expect(asked!.queryParameters.containsKey('language'), isFalse);
     });
   });
 
@@ -221,8 +235,8 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           catalogCacheProvider.overrideWithValue(cache),
-          gutendexApiProvider.overrideWithValue(
-            GutendexApi(client, retryDelay: Duration.zero),
+          freeBooksApiProvider.overrideWithValue(
+            OpenLibraryFreeBooks(client, retryDelay: Duration.zero),
           ),
         ],
       );
@@ -239,7 +253,7 @@ void main() {
         cache,
         MockClient((request) async {
           calls++;
-          return _json(_gutendexPage('Online'));
+          return _json(_openLibraryPage('Online'));
         }),
       );
 
@@ -253,7 +267,7 @@ void main() {
       final cache = InMemoryCatalogCache();
       final container = containerWith(
         cache,
-        MockClient((request) async => _json(_gutendexPage('Online'))),
+        MockClient((request) async => _json(_openLibraryPage('Online'))),
       );
 
       final page = await container.read(popularEbooksPageProvider(1).future);
@@ -269,7 +283,7 @@ void main() {
       await cache.write(CatalogCache.popularKey(1), _catalog('Old'), old);
       final container = containerWith(
         cache,
-        MockClient((request) async => _json(_gutendexPage('New'))),
+        MockClient((request) async => _json(_openLibraryPage('New'))),
       );
 
       final first = await container.read(popularEbooksPageProvider(1).future);

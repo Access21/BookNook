@@ -21,16 +21,17 @@ Status key: ✅ done · 🔜 next · ⏳ planned
 - ✅ v1.2.0: Home opens on a paged Free classics grid (10 pages, First/Back/Next/Last); classic pages with rating, comment and Start reading
 - ✅ v1.2.1: saved catalog pages, longer waits and retries for the free catalog; permanent signing so updates keep data
 - ✅ v1.3.0: Home search finds any book (Google Books + Open Library); book page with ratings (5★ to 1★ breakdown), your rating and review, description, synopsis and Add to my library
+- ✅ v1.4.0: Home Discover with Open Library trending books (10 pages); free classics via Open Library instead of Gutendex; Read free on book pages
 - ⏳ Migrate `package:flutter/material.dart` imports to `package:material_ui` (Flutter 3.47+)
 
-## Phase 2 — Reading Management 🔜 (v1.4.0)
+## Phase 2 — Reading Management 🔜 (v1.5.0)
 - Reading sessions (start/end time, duration, pages read) and a reading timer
 - Reading history records, so rereading a book keeps every previous read
 - Session-based progress, so statistics never double-count pages
 - Estimated completion date from reading pace
 - Database migration v2: `reading_records` and `reading_sessions`, backfilled from existing books
 
-## Phase 3 — Statistics and Goals ⏳ (v1.5.0)
+## Phase 3 — Statistics and Goals ⏳ (v1.6.0)
 - Pages and time read today, this week, this month and this year
 - Reading streaks (current and longest), calendar and heatmap
 - Date filters: today, week, month, year, all time, custom range
@@ -39,7 +40,7 @@ Status key: ✅ done · 🔜 next · ⏳ planned
 
 ## Phase 4 — Online Integration ✅ (done early in v1.1.0, see above)
 
-## Phase 5 — Personalization and Backup ⏳ (v1.6.0)
+## Phase 5 — Personalization and Backup ⏳ (v1.7.0)
 - Notes and quotes with page references, search and export
 - Custom categories and collections
 - Theme (optional dark mode), font size and date format settings, profile picture

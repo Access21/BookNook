@@ -29,10 +29,16 @@ class RatingSummary {
   double shareOf(int stars) => total == 0 ? 0 : countFor(stars) / total;
 }
 
-/// What Open Library knows about a book beyond the search answer: its
-/// work page, readers' ratings and synopsis.
+/// What is known about a book beyond the first answer: its Open Library
+/// work, readers' ratings and synopsis, and a Google Books description.
 class CommunityInfo {
-  const CommunityInfo({this.workKey, this.ratings, this.synopsis, this.error});
+  const CommunityInfo({
+    this.workKey,
+    this.ratings,
+    this.synopsis,
+    this.description,
+    this.error,
+  });
 
   /// The Open Library work, or null if the book wasn't found there.
   final String? workKey;
@@ -42,6 +48,10 @@ class CommunityInfo {
 
   /// The work's synopsis, or null if it has none.
   final String? synopsis;
+
+  /// The publisher's description from Google Books, when the book page
+  /// had none of its own.
+  final String? description;
 
   /// Set when Open Library couldn't be reached.
   final Object? error;

@@ -33,6 +33,7 @@ class BookSearchResult {
     this.openLibraryKey,
     this.averageRating,
     this.ratingsCount,
+    this.gutenbergId,
   });
 
   final SearchSource source;
@@ -59,6 +60,10 @@ class BookSearchResult {
 
   /// How many ratings [averageRating] is based on.
   final int? ratingsCount;
+
+  /// The book's Project Gutenberg number when a free, public-domain
+  /// edition exists there (it can then be read in BookNook).
+  final int? gutenbergId;
 
   /// The first author, used to look the book up elsewhere.
   String get firstAuthor => authors.isEmpty ? '' : authors.first;
@@ -98,6 +103,76 @@ class BookSearchResult {
       ratingsCount: (ratingsCount ?? 0) >= (other.ratingsCount ?? 0)
           ? ratingsCount ?? other.ratingsCount
           : other.ratingsCount,
+      gutenbergId: gutenbergId ?? other.gutenbergId,
+    );
+  }
+
+  /// The fields kept when a page of results is saved on the phone.
+  Map<String, Object?> toJson() => {
+    'source': source.name,
+    'title': title,
+    'authors': authors,
+    'isbn10': isbn10,
+    'isbn13': isbn13,
+    'publisher': publisher,
+    'published': publishedDate,
+    'description': description,
+    'pages': pageCount,
+    'language': language,
+    'genre': genre,
+    'cover': coverUrl,
+    'work': openLibraryKey,
+    'rating': averageRating,
+    'ratings': ratingsCount,
+    'gutenberg': gutenbergId,
+  };
+
+  /// Reads a result saved by [toJson], or null if it is unusable.
+  static BookSearchResult? fromJson(Object? json) {
+    if (json is! Map) {
+      return null;
+    }
+    final title = json['title'];
+    if (title is! String || title.trim().isEmpty) {
+      return null;
+    }
+    String? text(String key) {
+      final value = json[key];
+      return value is String && value.trim().isNotEmpty ? value : null;
+    }
+
+    int? whole(String key) {
+      final value = json[key];
+      return value is int && value > 0 ? value : null;
+    }
+
+    final authors = json['authors'];
+    final rating = json['rating'];
+    final cover = text('cover');
+    return BookSearchResult(
+      source: SearchSource.values.firstWhere(
+        (source) => source.name == json['source'],
+        orElse: () => SearchSource.openLibrary,
+      ),
+      title: title,
+      authors: authors is List
+          ? authors.whereType<String>().toList(growable: false)
+          : const [],
+      isbn10: text('isbn10'),
+      isbn13: text('isbn13'),
+      publisher: text('publisher'),
+      publishedDate: text('published'),
+      description: text('description'),
+      pageCount: whole('pages'),
+      language: text('language'),
+      genre: text('genre'),
+      coverUrl: cover != null && cover.startsWith('https://') ? cover : null,
+      openLibraryKey: text('work'),
+      averageRating: rating is num && rating > 0 && rating <= 5
+          ? rating.toDouble()
+          : null,
+      ratingsCount: whole('ratings'),
+      gutenbergId: whole('gutenberg'),
     );
   }
 

@@ -14,7 +14,6 @@ import '../../../shared/widgets/book_cover.dart';
 import '../../../shared/widgets/charts.dart';
 import '../../../shared/widgets/common.dart';
 import '../../ebooks/presentation/ebook_widgets.dart';
-import '../../ebooks/presentation/free_ebooks_browser.dart';
 import '../../library/domain/book_rules.dart';
 import '../../library/library_providers.dart';
 import '../../library/presentation/book_dialogs.dart';
@@ -22,13 +21,14 @@ import '../../library/presentation/progress_sheet.dart';
 import '../../settings/settings_providers.dart';
 import '../../statistics/domain/reading_stats.dart';
 import '../../statistics/statistics_providers.dart';
+import 'discover_browser.dart';
 
 /// Which part of Home is showing.
-enum HomeView { freeClassics, myReading }
+enum HomeView { discover, myReading }
 
 class HomeViewController extends Notifier<HomeView> {
   @override
-  HomeView build() => HomeView.freeClassics;
+  HomeView build() => HomeView.discover;
 
   void select(HomeView view) => state = view;
 }
@@ -37,8 +37,8 @@ final homeViewProvider = NotifierProvider<HomeViewController, HomeView>(
   HomeViewController.new,
 );
 
-/// Home: browse free classics (the default) or see your own reading
-/// dashboard, built from real data only.
+/// Home: discover popular books and search any book (the default), or see
+/// your own reading dashboard, built from real data only.
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
@@ -66,9 +66,9 @@ class DashboardScreen extends ConsumerWidget {
                     SegmentedButton<HomeView>(
                       segments: const [
                         ButtonSegment(
-                          value: HomeView.freeClassics,
-                          icon: Icon(Icons.local_library_outlined),
-                          label: Text('Free classics'),
+                          value: HomeView.discover,
+                          icon: Icon(Icons.explore_outlined),
+                          label: Text('Discover'),
                         ),
                         ButtonSegment(
                           value: HomeView.myReading,
@@ -89,10 +89,7 @@ class DashboardScreen extends ConsumerWidget {
             Expanded(
               child: IndexedStack(
                 index: view.index,
-                children: const [
-                  FreeEbooksBrowser(searchAllBooks: true),
-                  _MyReading(),
-                ],
+                children: const [DiscoverBrowser(), _MyReading()],
               ),
             ),
           ],
@@ -150,8 +147,9 @@ class _Dashboard extends ConsumerWidget {
                       icon: Icons.auto_stories_rounded,
                       title: 'Your nook is waiting',
                       message:
-                          'Add your first book, or pick a free classic to '
-                          'start your reading adventures.',
+                          'Add your first book, or discover popular books '
+                          'and free classics to start your reading '
+                          'adventures.',
                       action: Wrap(
                         alignment: WrapAlignment.center,
                         spacing: AppSpacing.sm,
@@ -167,9 +165,9 @@ class _Dashboard extends ConsumerWidget {
                           OutlinedButton.icon(
                             onPressed: () => ref
                                 .read(homeViewProvider.notifier)
-                                .select(HomeView.freeClassics),
-                            icon: const Icon(Icons.local_library_outlined),
-                            label: const Text('Free classics'),
+                                .select(HomeView.discover),
+                            icon: const Icon(Icons.explore_outlined),
+                            label: const Text('Discover books'),
                           ),
                         ],
                       ),

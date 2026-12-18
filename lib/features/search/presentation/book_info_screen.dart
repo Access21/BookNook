@@ -9,6 +9,8 @@ import '../../../core/utils/text_keys.dart';
 import '../../../shared/models/book.dart';
 import '../../../shared/widgets/book_cover.dart';
 import '../../../shared/widgets/common.dart';
+import '../../ebooks/domain/free_ebook.dart';
+import '../../ebooks/presentation/free_ebook_details_screen.dart';
 import '../../library/presentation/book_dialogs.dart';
 import '../domain/book_search_result.dart';
 import '../domain/community_info.dart';
@@ -139,8 +141,9 @@ class _BookInfoScreenState extends ConsumerState<BookInfoScreen> {
     );
     final myRating = _hasPendingRating ? _pendingRating : inLibrary?.rating;
 
-    final description = result.description;
+    final description = result.description ?? info?.description;
     final synopsis = info?.synopsis;
+    final freeId = result.gutenbergId;
     // Shown only when it adds something to the description.
     final String? shownSynopsis =
         synopsis != null &&
@@ -192,6 +195,32 @@ class _BookInfoScreenState extends ConsumerState<BookInfoScreen> {
                     icon: const Icon(Icons.add_rounded),
                     label: const Text('Add to my library'),
                   ),
+
+                if (freeId != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  OutlinedButton.icon(
+                    onPressed: () => openFreeEbookDetails(
+                      context,
+                      FreeEbook(
+                        id: freeId,
+                        title: result.title,
+                        authors: result.authors,
+                        coverUrl:
+                            result.coverUrl ??
+                            FreeEbook.gutenbergCoverUrl(freeId),
+                        textUrl: FreeEbook.gutenbergTextUrl(freeId),
+                      ),
+                    ),
+                    icon: const Icon(Icons.auto_stories_rounded),
+                    label: const Text('Read free'),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'A free, public-domain edition from Project Gutenberg.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
 
                 const SectionHeader(title: 'Ratings'),
                 SoftCard(
@@ -305,7 +334,8 @@ class _BookInfoScreenState extends ConsumerState<BookInfoScreen> {
                 const SizedBox(height: AppSpacing.xl),
                 Text(
                   'Book information from ${result.source.label}. Ratings '
-                  'and synopsis from Open Library readers.',
+                  'and synopsis from Open Library, description from '
+                  'Google Books.',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodySmall,
                 ),

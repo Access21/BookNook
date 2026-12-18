@@ -11,35 +11,24 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'helpers/test_database.dart';
 
-const _gutendexPage = {
-  'count': 2,
-  'results': [
+/// An Open Library `search.json` answer: one work with a Project
+/// Gutenberg edition (two, in fact) and one without.
+const _openLibraryPage = {
+  'numFound': 2,
+  'docs': [
     {
-      'id': 1342,
+      'key': '/works/OL66554W',
       'title': 'Pride and Prejudice',
-      'authors': [
-        {'name': 'Austen, Jane', 'birth_year': 1775, 'death_year': 1817},
-      ],
-      'subjects': ['England -- Fiction', 'Courtship -- Fiction'],
-      'bookshelves': ['Category: Novels', 'Best Books Ever Listings'],
-      'languages': ['en'],
-      'copyright': false,
-      'formats': {
-        'text/html': 'https://www.gutenberg.org/ebooks/1342.html.images',
-        'text/plain; charset=us-ascii':
-            'https://www.gutenberg.org/ebooks/1342.txt.ascii',
-        'text/plain; charset=utf-8':
-            'https://www.gutenberg.org/ebooks/1342.txt.utf-8',
-        'application/zip': 'https://www.gutenberg.org/cache/1342.zip',
-        'image/jpeg': 'https://www.gutenberg.org/cache/epub/1342/cover.jpg',
-      },
-      'download_count': 50000,
+      'author_name': ['Jane Austen'],
+      'subject': ['England -- Fiction', 'Courtship -- Fiction'],
+      'language': ['eng'],
+      'cover_i': 14348537,
+      'id_project_gutenberg': ['42671', '1342'],
     },
     {
-      'id': 99,
-      'title': 'Audio only',
-      'authors': [],
-      'formats': {'audio/mpeg': 'https://example.com/a.mp3'},
+      'key': '/works/OL1W',
+      'title': 'Not free',
+      'author_name': ['Someone'],
     },
   ],
 };
@@ -64,38 +53,75 @@ License text that should disappear.
 ''';
 
 void main() {
-  group('Gutendex catalog', () {
-    test('parses books and skips ones without plain text', () {
-      final books = FreeEbook.parseCatalog(_gutendexPage);
-      expect(books, hasLength(1));
-      final book = books.single;
-      expect(book.id, 1342);
+  group('free classics from Open Library', () {
+    test('keeps works with a Project Gutenberg edition', () {
+      final page = EbookCatalog.fromOpenLibrary(_openLibraryPage, page: 1);
+      expect(page.books, hasLength(1));
+      final book = page.books.single;
+      expect(book.id, 1342, reason: 'the lowest Gutenberg number is kept');
       expect(book.authors, ['Jane Austen']);
       expect(book.textUrl, 'https://www.gutenberg.org/ebooks/1342.txt.utf-8');
-      expect(book.coverUrl, endsWith('cover.jpg'));
-      expect(book.genre, 'Novels');
+      expect(
+        book.coverUrl,
+        'https://covers.openlibrary.org/b/id/14348537-M.jpg',
+      );
+      expect(book.genre, 'England');
       expect(book.languageLabel, 'English');
-      expect(book.downloadCount, 50000);
+    });
+
+    test('a work without a cover uses Project Gutenberg\'s cover', () {
+      final book = FreeEbook.fromOpenLibrary({
+        'title': 'Frankenstein',
+        'id_project_gutenberg': ['84'],
+      })!;
+      expect(
+        book.coverUrl,
+        'https://www.gutenberg.org/cache/epub/84/pg84.cover.medium.jpg',
+      );
+      expect(FreeEbook.fromOpenLibrary({'title': 'No id'}), isNull);
+      expect(
+        FreeEbook.fromOpenLibrary({
+          'id_project_gutenberg': ['84'],
+        }),
+        isNull,
+      );
+    });
+
+    test('the same book listed twice appears once', () {
+      final page = EbookCatalog.fromOpenLibrary({
+        'numFound': 2,
+        'docs': [
+          {
+            'title': 'A',
+            'id_project_gutenberg': ['5'],
+          },
+          {
+            'title': 'A again',
+            'id_project_gutenberg': ['5'],
+          },
+        ],
+      }, page: 1);
+      expect(page.books, hasLength(1));
     });
 
     test('a page knows how many pages there are, up to 10', () {
-      final page = EbookCatalog.fromGutendex({
-        ..._gutendexPage,
-        'count': 70000,
+      final page = EbookCatalog.fromOpenLibrary({
+        ..._openLibraryPage,
+        'numFound': 70000,
       }, page: 3);
       expect(page.page, 3);
       expect(page.pageCount, EbookCatalog.maxPages);
       expect(
-        EbookCatalog.fromGutendex({
-          'count': 40,
-          'results': [],
+        EbookCatalog.fromOpenLibrary({
+          'numFound': 40,
+          'docs': [],
         }, page: 1).pageCount,
         2,
       );
       expect(
-        EbookCatalog.fromGutendex({
-          'count': 0,
-          'results': [],
+        EbookCatalog.fromOpenLibrary({
+          'numFound': 0,
+          'docs': [],
         }, page: 1).pageCount,
         1,
       );
@@ -115,7 +141,10 @@ void main() {
     });
 
     test('a downloaded ebook becomes an eBook in the library', () {
-      final ebook = FreeEbook.parseCatalog(_gutendexPage).single;
+      final ebook = EbookCatalog.fromOpenLibrary(
+        _openLibraryPage,
+        page: 1,
+      ).books.single;
       final book = ebook.toBook(totalPages: 210, coverPath: 'covers/c.jpg');
       expect(book.title, 'Pride and Prejudice');
       expect(book.author, 'Jane Austen');

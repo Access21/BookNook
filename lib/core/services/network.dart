@@ -52,6 +52,33 @@ abstract final class Network {
     'Accept': 'application/json',
   };
 
+  /// [getJson], tried once more after a timeout, a dropped connection or a
+  /// server error.
+  static Future<Object?> getJsonWithRetry(
+    http.Client client,
+    Uri uri, {
+    Duration timeout = const Duration(seconds: 20),
+    int attempts = 2,
+    Duration retryDelay = const Duration(seconds: 2),
+  }) async {
+    for (var attempt = 1; ; attempt++) {
+      try {
+        return await getJson(client, uri, timeout: timeout);
+      } on NetworkException catch (error) {
+        final retryable = switch (error.kind) {
+          NetworkErrorKind.timeout ||
+          NetworkErrorKind.server ||
+          NetworkErrorKind.offline => true,
+          _ => false,
+        };
+        if (!retryable || attempt >= attempts) {
+          rethrow;
+        }
+        await Future<void>.delayed(retryDelay);
+      }
+    }
+  }
+
   /// GETs JSON. Returns null for 404 (not found).
   static Future<Object?> getJson(
     http.Client client,

@@ -12,8 +12,18 @@ abstract interface class CatalogCache {
   /// Saved pages younger than this are used without asking the internet.
   static const Duration freshFor = Duration(hours: 24);
 
-  /// Cache key of a page of the most popular books.
-  static String popularKey(int page) => 'popular:en:$page';
+  /// Cache key of a page of the most popular free classics (from Open
+  /// Library; pages saved from the old Gutendex source are not reused).
+  static String popularKey(int page) => 'popular-ol:en:$page';
+
+  /// Cache key of a page of books trending on Open Library.
+  static String trendingKey(int page) => 'trending:monthly:$page';
+
+  /// Any saved text for [key] (such as a trending page) and when it was
+  /// saved, or null.
+  Future<(String, DateTime)?> readText(String key);
+
+  Future<void> writeText(String key, String body, DateTime savedAt);
 
   /// The saved page for [key], or null.
   Future<EbookCatalog?> read(String key);
@@ -31,6 +41,41 @@ class SqliteCatalogCache implements CatalogCache {
   static const String table = 'catalog_cache';
 
   final DatabaseExecutor _db;
+
+  @override
+  Future<(String, DateTime)?> readText(String key) async {
+    final rows = await _db.query(
+      table,
+      columns: ['body', 'saved_at'],
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      return null;
+    }
+    final body = rows.first['body'];
+    final rawSavedAt = rows.first['saved_at'];
+    if (body is! String || rawSavedAt is! String) {
+      return null;
+    }
+    return (
+      body,
+      AppDates.fromDbTimestamp(
+        rawSavedAt,
+        DateTime.fromMillisecondsSinceEpoch(0),
+      ),
+    );
+  }
+
+  @override
+  Future<void> writeText(String key, String body, DateTime savedAt) async {
+    await _db.insert(table, {
+      'key': key,
+      'body': body,
+      'saved_at': AppDates.toDbTimestamp(savedAt),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
 
   @override
   Future<EbookCatalog?> read(String key) async {
@@ -77,6 +122,15 @@ class SqliteCatalogCache implements CatalogCache {
 /// Keeps pages in memory only. Used by widget tests.
 class InMemoryCatalogCache implements CatalogCache {
   final Map<String, (String, DateTime)> _pages = {};
+  final Map<String, (String, DateTime)> _texts = {};
+
+  @override
+  Future<(String, DateTime)?> readText(String key) async => _texts[key];
+
+  @override
+  Future<void> writeText(String key, String body, DateTime savedAt) async {
+    _texts[key] = (body, savedAt);
+  }
 
   @override
   Future<EbookCatalog?> read(String key) async {

@@ -3,8 +3,8 @@ import '../../../shared/models/book.dart';
 import '../../../shared/models/book_format.dart';
 import '../../library/domain/book_rules.dart';
 
-/// A free, public-domain ebook from Project Gutenberg (via the Gutendex
-/// catalog).
+/// A free, public-domain ebook from Project Gutenberg, found through Open
+/// Library. The text itself always comes from Project Gutenberg.
 class FreeEbook {
   const FreeEbook({
     required this.id,
@@ -86,10 +86,59 @@ class FreeEbook {
     );
   }
 
-  /// Project Gutenberg's own plain-text address for a book. Used when the
-  /// Gutendex catalog can't be reached.
+  /// Project Gutenberg's own plain-text address for a book.
   static String gutenbergTextUrl(int id) =>
       'https://www.gutenberg.org/ebooks/$id.txt.utf-8';
+
+  /// Project Gutenberg's own cover image for a book.
+  static String gutenbergCoverUrl(int id) =>
+      'https://www.gutenberg.org/cache/epub/$id/pg$id.cover.medium.jpg';
+
+  /// A free classic from an Open Library search answer: a work that has a
+  /// Project Gutenberg edition (`id_project_gutenberg`). Null otherwise.
+  static FreeEbook? fromOpenLibrary(Object? doc) {
+    if (doc is! Map) {
+      return null;
+    }
+    final title = doc['title'];
+    if (title is! String || title.trim().isEmpty) {
+      return null;
+    }
+    // A work can have several Gutenberg editions; the lowest number is
+    // usually the main one.
+    int? id;
+    final ids = doc['id_project_gutenberg'];
+    if (ids is List) {
+      for (final value in ids) {
+        final number = int.tryParse('$value'.trim());
+        if (number != null && number > 0 && (id == null || number < id)) {
+          id = number;
+        }
+      }
+    }
+    if (id == null) {
+      return null;
+    }
+    List<String> strings(Object? value) => value is List
+        ? value
+              .whereType<String>()
+              .map((text) => text.trim())
+              .where((text) => text.isNotEmpty)
+              .toList()
+        : const [];
+    final coverId = doc['cover_i'];
+    return FreeEbook(
+      id: id,
+      title: title.trim(),
+      authors: strings(doc['author_name']).take(4).toList(),
+      languages: strings(doc['language']),
+      subjects: strings(doc['subject']).take(12).toList(),
+      coverUrl: coverId is int && coverId > 0
+          ? 'https://covers.openlibrary.org/b/id/$coverId-M.jpg'
+          : gutenbergCoverUrl(id),
+      textUrl: gutenbergTextUrl(id),
+    );
+  }
 
   /// The fields kept when a catalog page is saved on the phone.
   Map<String, Object?> toJson() => {
@@ -149,91 +198,6 @@ class FreeEbook {
     final first = cleaned.substring(comma + 1).trim();
     return first.isEmpty ? last : '$first $last';
   }
-
-  /// Parses one Gutendex book, or returns null if it has no plain text.
-  static FreeEbook? fromGutendex(Object? json) {
-    if (json is! Map) {
-      return null;
-    }
-    final id = json['id'];
-    final title = json['title'];
-    if (id is! int || title is! String || title.trim().isEmpty) {
-      return null;
-    }
-    final formats = json['formats'];
-    String? textUrl;
-    String? coverUrl;
-    if (formats is Map) {
-      String? fallbackText;
-      for (final entry in formats.entries) {
-        final key = '${entry.key}';
-        final value = entry.value;
-        if (value is! String || value.endsWith('.zip')) {
-          continue;
-        }
-        if (key.startsWith('text/plain')) {
-          if (key.contains('utf-8')) {
-            textUrl ??= value;
-          } else {
-            fallbackText ??= value;
-          }
-        } else if (key == 'image/jpeg') {
-          coverUrl = value;
-        }
-      }
-      textUrl ??= fallbackText;
-    }
-    if (textUrl == null) {
-      return null;
-    }
-
-    List<String> strings(Object? value) => value is List
-        ? value
-              .whereType<String>()
-              .map((s) => s.trim())
-              .where((s) => s.isNotEmpty)
-              .toList()
-        : const [];
-
-    final authors = <String>[];
-    final rawAuthors = json['authors'];
-    if (rawAuthors is List) {
-      for (final author in rawAuthors) {
-        if (author is Map && author['name'] is String) {
-          authors.add(displayName(author['name'] as String));
-        }
-      }
-    }
-    final summaries = strings(json['summaries']);
-    final downloads = json['download_count'];
-    return FreeEbook(
-      id: id,
-      title: title.trim(),
-      authors: authors,
-      languages: strings(json['languages']),
-      subjects: strings(json['subjects']),
-      bookshelves: strings(json['bookshelves']),
-      summary: summaries.isEmpty ? null : summaries.first,
-      coverUrl: coverUrl?.replaceFirst('http://', 'https://'),
-      textUrl: textUrl.replaceFirst('http://', 'https://'),
-      downloadCount: downloads is int ? downloads : 0,
-    );
-  }
-
-  /// Parses a Gutendex `/books/` page.
-  static List<FreeEbook> parseCatalog(Object? json) {
-    if (json is! Map) {
-      return const [];
-    }
-    final results = json['results'];
-    if (results is! List) {
-      return const [];
-    }
-    return results
-        .map(fromGutendex)
-        .whereType<FreeEbook>()
-        .toList(growable: false);
-  }
 }
 
 /// One page of the catalog, or the reason it couldn't be loaded. Providers
@@ -248,7 +212,7 @@ class EbookCatalog {
     this.savedAt,
   });
 
-  /// Gutendex returns 32 books per page.
+  /// Books asked for per page.
   static const int pageSize = 32;
 
   /// Browsing stops after this many pages.
@@ -311,10 +275,18 @@ class EbookCatalog {
     );
   }
 
-  /// Parses a Gutendex `/books/` page.
-  static EbookCatalog fromGutendex(Object? json, {required int page}) {
-    final count = json is Map ? json['count'] : null;
-    final books = FreeEbook.parseCatalog(json);
+  /// Parses an Open Library `search.json` answer, keeping the works that
+  /// have a Project Gutenberg edition.
+  static EbookCatalog fromOpenLibrary(Object? json, {required int page}) {
+    final docs = json is Map ? json['docs'] : null;
+    final count = json is Map ? json['numFound'] : null;
+    final seen = <int>{};
+    final books = <FreeEbook>[
+      if (docs is List)
+        for (final doc in docs)
+          if (FreeEbook.fromOpenLibrary(doc) case final book?)
+            if (seen.add(book.id)) book,
+    ];
     return EbookCatalog(
       books: books,
       page: page,

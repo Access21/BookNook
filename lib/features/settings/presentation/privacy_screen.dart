@@ -24,7 +24,7 @@ class PrivacyScreen extends StatelessWidget {
       'Online only for finding books',
       'Your library works fully offline. The internet is used only to search '
           'Google Books and Open Library, download covers, and browse and '
-          'download free ebooks from Project Gutenberg (through Gutendex). '
+          'download free ebooks from Project Gutenberg. '
           'Only your search words or a scanned ISBN are sent, never your '
           'library.',
     ),

@@ -42,19 +42,27 @@ CHANGELOG.md before changing anything.
   internet. Providers that hit the network should return an error value
   instead of throwing (see `popularEbooksPageProvider`), so Riverpod doesn't
   retry endlessly.
-- Free ebooks must be public domain (Project Gutenberg via Gutendex with
-  `copyright=false`). Never add sources of copyrighted ebooks.
-- Home search (`FreeEbooksBrowser(searchAllBooks: true)`) asks Google Books
-  and Open Library first (fast) and Gutendex below it. Book pages
-  (`BookInfoScreen`) look the book up on Open Library (`communityInfo`:
-  work key by ISBN, then title/author) for readers' ratings
-  (`/works/OL…W/ratings.json`, counts per star) and the synopsis.
-  Never add sources of copyrighted ebook files: found books are for
-  tracking (synopsis, details, add to library), not for reading.
-- Gutendex is free and often slow (30 s+ answers happen). `GutendexApi`
-  waits up to 40 s and tries twice. Popular pages are saved in the
-  `catalog_cache` table (`CatalogCache`) and shown from there first; keep
-  Home working from saved pages when the service is slow or offline. Only
+- Free ebooks must be public domain: Project Gutenberg works, found
+  through Open Library (`OpenLibraryFreeBooks`: `search.json` with
+  `ebook_provider:project_gutenberg`, keeping docs with
+  `id_project_gutenberg`). Texts download from
+  `https://www.gutenberg.org/ebooks/{id}.txt.utf-8`. Never add sources of
+  copyrighted ebooks (pirate sites such as OceanofPDF were requested and
+  declined).
+- Home Discover (`DiscoverBrowser`): without a search, Open Library's
+  `/trending/monthly.json` (32 per page, 10 pages); with a search, Google
+  Books + Open Library (`anyBookSearchProvider`) and a few free classics.
+  Book pages (`BookInfoScreen`) look the book up on Open Library
+  (`communityInfo`: work key by ISBN, then title/author) for readers'
+  ratings (`/works/OL…W/ratings.json`, counts per star) and the synopsis,
+  and on Google Books for a missing description. Found books are for
+  tracking (synopsis, details, add to library), and for reading only when
+  a Project Gutenberg edition exists (`gutenbergId`).
+- Gutendex was removed in 1.4.0: it was too slow to use (80 s without an
+  answer). Requests use `Network.getJsonWithRetry` (20 s, tried twice).
+  Trending and free-classic pages are saved in the `catalog_cache` table
+  (`CatalogCache`) and shown from there first, refreshed after a day; keep
+  Home working from saved pages when a service is slow or offline. Only
   public catalog data goes in that table.
 
 ## Database rules

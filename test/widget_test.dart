@@ -24,19 +24,39 @@ import 'package:http/testing.dart';
 
 import 'helpers/test_database.dart';
 
-const _catalogJson = {
-  'count': 100,
-  'results': [
+/// Open Library's trending list: one new book and one free classic.
+const _trendingJson = {
+  'query': '/trending/monthly',
+  'works': [
     {
-      'id': 1342,
+      'key': '/works/OL17930368W',
+      'title': 'Atomic Habits',
+      'author_name': ['James Clear'],
+      'first_publish_year': 2016,
+      'number_of_pages_median': 320,
+      'ratings_average': 4.3,
+      'ratings_count': 120,
+    },
+    {
+      'key': '/works/OL66554W',
       'title': 'Pride and Prejudice',
-      'authors': [
-        {'name': 'Austen, Jane'},
-      ],
-      'languages': ['en'],
-      'subjects': ['Courtship -- Fiction'],
-      'formats': {'text/plain; charset=utf-8': 'https://example.com/1342.txt'},
-      'download_count': 1000,
+      'author_name': ['Jane Austen'],
+      'id_project_gutenberg': ['1342'],
+    },
+  ],
+};
+
+/// Open Library search for works with a Project Gutenberg edition.
+const _freeJson = {
+  'numFound': 100,
+  'docs': [
+    {
+      'key': '/works/OL66554W',
+      'title': 'Pride and Prejudice',
+      'author_name': ['Jane Austen'],
+      'language': ['eng'],
+      'subject': ['Courtship -- Fiction'],
+      'id_project_gutenberg': ['1342'],
     },
   ],
 };
@@ -60,10 +80,14 @@ const _googleJson = {
   ],
 };
 
-/// Open Library: general searches find nothing (so results come from
-/// Google Books), but looking a book up finds its work, with ratings
-/// (10 in all: five 5★, three 4★, one 3★, one 2★) and a synopsis.
+/// Open Library: trending and free-classic lists as above; general
+/// searches find nothing (so results come from Google Books); looking a
+/// book up finds its work, with ratings (10 in all: five 5★, three 4★, one
+/// 3★, one 2★) and a synopsis.
 Object _openLibraryAnswer(Uri url) {
+  if (url.path == '/trending/monthly.json') {
+    return _trendingJson;
+  }
   if (url.path.endsWith('/ratings.json')) {
     return {
       'summary': {'average': 4.2, 'count': 10},
@@ -73,7 +97,11 @@ Object _openLibraryAnswer(Uri url) {
   if (url.path.startsWith('/works/')) {
     return {'description': 'A synopsis from Open Library.'};
   }
-  if (url.queryParameters.containsKey('q')) {
+  final query = url.queryParameters['q'];
+  if (query != null && query.contains('ebook_provider:project_gutenberg')) {
+    return _freeJson;
+  }
+  if (query != null) {
     return {'docs': <Object>[]};
   }
   return {
@@ -83,13 +111,13 @@ Object _openLibraryAnswer(Uri url) {
   };
 }
 
-/// Answers like the book services: one Gutendex page of [_catalogJson],
-/// one Google Books result, and Open Library as above.
+/// Answers like the book services: Google Books with one result, and Open
+/// Library as above.
 http.Client _catalogClient() => MockClient((request) async {
   final Object body = switch (request.url.host) {
     'www.googleapis.com' => _googleJson,
     'openlibrary.org' => _openLibraryAnswer(request.url),
-    _ => _catalogJson,
+    _ => <String, Object>{},
   };
   return http.Response(
     jsonEncode(body),
@@ -135,7 +163,7 @@ Finder navLabel(String label) =>
     find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
 
 void main() {
-  testWidgets('home shows free classics with paging, and my reading', (
+  testWidgets('home shows popular books with paging, and my reading', (
     tester,
   ) async {
     usePhoneScreen(tester);
@@ -145,21 +173,70 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Jii'), findsOneWidget);
+    expect(find.text('Discover'), findsOneWidget);
     expect(find.text('Most popular'), findsOneWidget);
+    // Titles show under the cover and on the generated cover itself.
+    expect(find.text('Atomic Habits'), findsWidgets);
     expect(find.text('Pride and Prejudice'), findsWidgets);
-    expect(find.text('Page 1 of 4'), findsOneWidget);
+    expect(find.text('Page 1 of 10'), findsOneWidget);
 
+    await tester.ensureVisible(find.byTooltip('Next page'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Next page'));
     await tester.pumpAndSettle();
-    expect(find.text('Page 2 of 4'), findsOneWidget);
+    expect(find.text('Page 2 of 10'), findsOneWidget);
 
+    await tester.ensureVisible(find.byTooltip('Last page'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Last page'));
+    await tester.pumpAndSettle();
+    expect(find.text('Page 10 of 10'), findsOneWidget);
+
+    await tester.ensureVisible(find.byTooltip('First page'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('First page'));
     await tester.pumpAndSettle();
-    expect(find.text('Page 1 of 4'), findsOneWidget);
+    expect(find.text('Page 1 of 10'), findsOneWidget);
 
     await tester.tap(find.text('My reading'));
     await tester.pumpAndSettle();
     expect(find.text('Your nook is waiting'), findsOneWidget);
+  });
+
+  testWidgets('a popular book opens its page with ratings and synopsis', (
+    tester,
+  ) async {
+    usePhoneScreen(tester);
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Atomic Habits').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Atomic Habits'), findsWidgets);
+    expect(find.text('320 pages · 2016'), findsOneWidget);
+    expect(find.text('Add to my library'), findsOneWidget);
+    expect(find.text('based on 10 ratings'), findsOneWidget);
+    expect(find.text('50% (5)'), findsOneWidget);
+    expect(find.text('Your review'), findsOneWidget);
+    expect(find.text('Synopsis'), findsOneWidget);
+    expect(find.text('A synopsis from Open Library.'), findsOneWidget);
+    // Not a free classic.
+    expect(find.text('Read free'), findsNothing);
+  });
+
+  testWidgets('a popular free classic can be read free', (tester) async {
+    usePhoneScreen(tester);
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Pride and Prejudice').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Read free'), findsOneWidget);
+
+    await tester.tap(find.text('Read free'));
+    await tester.pumpAndSettle();
+    expect(find.text('Start reading'), findsOneWidget);
   });
 
   testWidgets('home search finds any book and shows its synopsis', (
@@ -221,6 +298,12 @@ void main() {
     usePhoneScreen(tester);
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
+
+    await tester.tap(navLabel('Add Book'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Free ebooks'));
+    await tester.pumpAndSettle();
+    expect(find.text('Page 1 of 4'), findsOneWidget);
 
     await tester.tap(find.text('Pride and Prejudice').last);
     await tester.pumpAndSettle();

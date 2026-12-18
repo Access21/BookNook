@@ -13,7 +13,7 @@ import '../library/library_providers.dart';
 import 'data/catalog_cache.dart';
 import 'data/ebook_files.dart';
 import 'data/ebook_repository.dart';
-import 'data/gutendex_api.dart';
+import 'data/open_library_free_books.dart';
 import 'domain/ebook_record.dart';
 import 'domain/ebook_text.dart';
 import 'domain/free_ebook.dart';
@@ -26,8 +26,10 @@ final ebookFilesProvider = Provider<EbookFiles>(
   (ref) => EbookFiles(ref.watch(coverStorageProvider).documentsPath),
 );
 
-final gutendexApiProvider = Provider<GutendexApi>(
-  (ref) => GutendexApi(ref.watch(httpClientProvider)),
+/// Where free classics are found: Open Library's index of works with a
+/// Project Gutenberg edition.
+final freeBooksApiProvider = Provider<OpenLibraryFreeBooks>(
+  (ref) => OpenLibraryFreeBooks(ref.watch(httpClientProvider)),
 );
 
 /// Catalog pages saved on the phone. Overridden in widget tests.
@@ -49,7 +51,7 @@ final popularEbooksPageProvider = FutureProvider.family<EbookCatalog, int>((
   ref,
   page,
 ) async {
-  final api = ref.watch(gutendexApiProvider);
+  final api = ref.watch(freeBooksApiProvider);
   final cache = ref.watch(catalogCacheProvider);
   final key = CatalogCache.popularKey(page);
 
@@ -116,7 +118,7 @@ final ebookSearchPageProvider =
     ) async {
       try {
         return await ref
-            .watch(gutendexApiProvider)
+            .watch(freeBooksApiProvider)
             .searchPage(request.query, request.page);
       } on Object catch (error) {
         return EbookCatalog(page: request.page, error: error);
@@ -325,32 +327,14 @@ class EbookActions extends Notifier<void> {
         'This ebook is no longer available from Project Gutenberg.',
       );
     }
-    FreeEbook? ebook;
-    try {
-      ebook = await ref
-          .read(gutendexApiProvider)
-          .book(id, timeout: const Duration(seconds: 15));
-    } on NetworkException catch (error) {
-      if (error.kind == NetworkErrorKind.offline) {
-        rethrow;
-      }
-      // The catalog is slow or down: download straight from Project
-      // Gutenberg instead. The book is already linked, so only the text
-      // address is needed.
-      final book = await ref
-          .read(bookRepositoryProvider)
-          .getById(record.bookId);
-      ebook = FreeEbook(
-        id: id,
-        title: book?.title ?? 'Project Gutenberg #$id',
-        textUrl: FreeEbook.gutenbergTextUrl(id),
-      );
-    }
-    if (ebook == null) {
-      throw const EbookException(
-        'This ebook is no longer available from Project Gutenberg.',
-      );
-    }
+    // The book is already linked, so only the text address is needed, and
+    // that comes straight from Project Gutenberg.
+    final book = await ref.read(bookRepositoryProvider).getById(record.bookId);
+    final ebook = FreeEbook(
+      id: id,
+      title: book?.title ?? 'Project Gutenberg #$id',
+      textUrl: FreeEbook.gutenbergTextUrl(id),
+    );
     return download(ebook, onProgress: onProgress);
   }
 

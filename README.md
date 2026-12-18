@@ -17,15 +17,18 @@ and statistics on your device, with no account and no subscription.
 - **Find books online:** search Google Books and Open Library by title,
   author or ISBN, or scan the barcode with the camera. Details and cover are
   filled in, and you can correct anything before saving.
-- **Search any book on Home:** type a title, author or ISBN in Home's
-  search box to find any book. Each book has a page with its pages,
-  description and synopsis, readers' ratings with a 5★ to 1★ breakdown, and
-  your own rating and review; add it to your library in one tap.
-- **Free classics on Home:** Home opens on a searchable grid of popular
-  public-domain classics from Project Gutenberg, with First / Back / Next /
-  Last paging (up to 10 pages). Each classic has its own page where you can
-  rate it, write a comment and start reading. Books download once and open in
-  BookNook's paged reader, and progress updates itself.
+- **Discover on Home:** Home opens on the books trending with Open Library
+  readers this month, new and old, with First / Back / Next / Last paging
+  (10 pages), and a search box for any book by title, author or ISBN. Each
+  book has a page with its pages, description and synopsis, readers'
+  ratings with a 5★ to 1★ breakdown, and your own rating and review; add it
+  to your library in one tap.
+- **Free classics:** public-domain books from Project Gutenberg, found
+  through Open Library (Add Book → Free ebooks, the "Free to read" results
+  of a search, or **Read free** on a book's page). Each classic has its own
+  page where you can rate it, write a comment and start reading. Books
+  download once and open in BookNook's paged reader, and progress updates
+  itself.
 - **My reading:** the switch at the top of Home shows your reading
   dashboard: continue reading, your ebooks, library counts, highlights and
   a monthly chart, all from your real data, plus a daily reading quote.
@@ -54,7 +57,7 @@ and statistics on your device, with no account and no subscription.
 | State management | Riverpod 3 |
 | Database | SQLite via `sqflite`, versioned migrations |
 | Images | `image_picker` (Android photo picker, no permissions needed) |
-| Online | `http` (Google Books, Open Library, Gutendex), `mobile_scanner` (ISBN barcodes) |
+| Online | `http` (Google Books, Open Library, Project Gutenberg), `mobile_scanner` (ISBN barcodes) |
 | CI/CD | GitHub Actions (Java 21, Gradle files generated from Flutter's template) |
 
 ## Project structure
@@ -160,7 +163,7 @@ warning. Never commit keystores or passwords. `.gitignore` blocks them.
 
 All library data stays on the device; there is no account and no tracking.
 The internet is used only to search Google Books and Open Library, download
-covers, and browse/download Project Gutenberg ebooks (through gutendex.com).
+covers, see trending books, and find and download Project Gutenberg ebooks (through Open Library).
 Only search words or a scanned ISBN are sent. The camera is requested only
 when the barcode scanner is opened.
 

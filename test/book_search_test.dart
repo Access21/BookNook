@@ -5,8 +5,12 @@ import 'dart:typed_data';
 import 'package:booknook/core/services/cover_downloader.dart';
 import 'package:booknook/core/services/network.dart';
 import 'package:booknook/features/search/data/book_search_service.dart';
+import 'package:booknook/features/ebooks/data/catalog_cache.dart';
+import 'package:booknook/features/ebooks/ebook_providers.dart';
 import 'package:booknook/features/search/domain/book_search_result.dart';
+import 'package:booknook/features/search/search_providers.dart';
 import 'package:booknook/shared/models/book_format.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -398,6 +402,256 @@ void main() {
       expect(info.ratings, isNull);
       expect(info.error, isNull);
     });
+  });
+
+  group('popular books (Open Library trending)', () {
+    const trendingJson = {
+      'query': '/trending/monthly',
+      'works': [
+        {
+          'key': '/works/OL1W',
+          'title': 'Atomic Habits',
+          'author_name': ['James Clear'],
+          'number_of_pages_median': 320,
+          'ratings_average': 4.3,
+          'ratings_count': 120,
+        },
+        {'key': '/works/OL1W', 'title': 'Atomic Habits (listed twice)'},
+        {
+          'key': '/works/OL2W',
+          'title': 'Frankenstein',
+          'author_name': ['Mary Shelley'],
+          'id_project_gutenberg': ['42324', '84'],
+        },
+        {'key': '/works/OL3W'},
+      ],
+    };
+
+    test('trending works are parsed, once each', () {
+      final books = BookSearchService.parseTrending(trendingJson);
+      expect(books.map((b) => b.title), ['Atomic Habits', 'Frankenstein']);
+      expect(books.first.pageCount, 320);
+      expect(books.first.averageRating, 4.3);
+      expect(books.first.ratingsCount, 120);
+      expect(books.first.openLibraryKey, '/works/OL1W');
+      expect(books.first.gutenbergId, isNull);
+      expect(books.last.gutenbergId, 84, reason: 'lowest number kept');
+      expect(BookSearchService.parseTrending({'works': 'x'}), isEmpty);
+    });
+
+    test('a page asks for 32 works with the fields the page needs', () async {
+      Uri? asked;
+      final client = MockClient((request) async {
+        asked = request.url;
+        return _json(trendingJson);
+      });
+      final books = await BookSearchService(client).trending(3);
+      expect(books, hasLength(2));
+      expect(asked!.host, 'openlibrary.org');
+      expect(asked!.path, '/trending/monthly.json');
+      expect(asked!.queryParameters['limit'], '32');
+      expect(asked!.queryParameters['page'], '3');
+      expect(
+        asked!.queryParameters['fields'],
+        allOf(contains('ratings_average'), contains('id_project_gutenberg')),
+      );
+    });
+
+    test('an unexpected answer is reported, not shown as empty', () async {
+      final client = MockClient((request) async => _json({'oops': true}));
+      await expectLater(
+        BookSearchService(client).trending(1),
+        throwsA(isA<NetworkException>()),
+      );
+    });
+
+    test('a found book survives being saved and loaded', () {
+      const original = BookSearchResult(
+        source: SearchSource.openLibrary,
+        title: 'Frankenstein',
+        authors: ['Mary Shelley'],
+        isbn13: '9780306406157',
+        publishedDate: '1818',
+        pageCount: 280,
+        language: 'English',
+        coverUrl: 'https://covers.openlibrary.org/b/id/1-L.jpg',
+        openLibraryKey: '/works/OL2W',
+        averageRating: 4.1,
+        ratingsCount: 33,
+        gutenbergId: 84,
+      );
+      final copy = BookSearchResult.fromJson(
+        jsonDecode(jsonEncode(original.toJson())),
+      )!;
+      expect(copy.title, original.title);
+      expect(copy.authors, original.authors);
+      expect(copy.isbn13, original.isbn13);
+      expect(copy.publishedDate, original.publishedDate);
+      expect(copy.pageCount, original.pageCount);
+      expect(copy.coverUrl, original.coverUrl);
+      expect(copy.openLibraryKey, original.openLibraryKey);
+      expect(copy.averageRating, original.averageRating);
+      expect(copy.ratingsCount, original.ratingsCount);
+      expect(copy.gutenbergId, original.gutenbergId);
+      expect(BookSearchResult.fromJson({'title': ''}), isNull);
+    });
+
+    test('Home shows a saved page at once and saves new ones', () async {
+      var calls = 0;
+      final cache = InMemoryCatalogCache();
+      final container = ProviderContainer(
+        overrides: [
+          catalogCacheProvider.overrideWithValue(cache),
+          httpClientProvider.overrideWithValue(
+            MockClient((request) async {
+              calls++;
+              return _json(trendingJson);
+            }),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final first = await container.read(trendingBooksPageProvider(1).future);
+      expect(first.books, hasLength(2));
+      expect(first.savedAt, isNull);
+      expect(calls, 1);
+      expect(await cache.readText(CatalogCache.trendingKey(1)), isNotNull);
+
+      // A second container (like reopening the app) uses the saved copy.
+      final again = ProviderContainer(
+        overrides: [
+          catalogCacheProvider.overrideWithValue(cache),
+          httpClientProvider.overrideWithValue(
+            MockClient((request) async {
+              calls++;
+              return _json(trendingJson);
+            }),
+          ),
+        ],
+      );
+      addTearDown(again.dispose);
+      final saved = await again.read(trendingBooksPageProvider(1).future);
+      expect(saved.books.map((b) => b.title), [
+        'Atomic Habits',
+        'Frankenstein',
+      ]);
+      expect(saved.savedAt, isNotNull);
+      expect(calls, 1);
+    });
+
+    test('without saved pages or internet, Home reports the error', () async {
+      final container = ProviderContainer(
+        overrides: [
+          catalogCacheProvider.overrideWithValue(InMemoryCatalogCache()),
+          httpClientProvider.overrideWithValue(
+            MockClient((request) async => http.Response('down', 404)),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final page = await container.read(trendingBooksPageProvider(2).future);
+      expect(page.failed, isTrue);
+      expect(page.page, 2);
+    });
+  });
+
+  group('descriptions from Google Books', () {
+    test('only a description for the same title is used', () {
+      const candidates = [
+        BookSearchResult(
+          source: SearchSource.googleBooks,
+          title: 'Atomic Habits Study Guide',
+          description: 'Not this one.',
+        ),
+        BookSearchResult(
+          source: SearchSource.googleBooks,
+          title: 'Atomic habits',
+          description: 'The real one.',
+        ),
+      ];
+      expect(
+        BookSearchService.pickDescription(candidates, 'Atomic Habits'),
+        'The real one.',
+        reason: 'an exact title wins over a longer one',
+      );
+      expect(
+        BookSearchService.pickDescription(
+          candidates.take(1).toList(),
+          'Atomic Habits',
+        ),
+        'Not this one.',
+        reason: 'a title that starts the same way is the fallback',
+      );
+      expect(BookSearchService.pickDescription(candidates, 'Dune'), isNull);
+    });
+
+    test('the lookup asks by title and author', () async {
+      Uri? asked;
+      final client = MockClient((request) async {
+        asked = request.url;
+        return _json({
+          'items': [
+            {
+              'volumeInfo': {
+                'title': 'Atomic Habits',
+                'description': 'Tiny changes.',
+              },
+            },
+          ],
+        });
+      });
+      final text = await BookSearchService(
+        client,
+      ).googleDescription(title: 'Atomic Habits', author: 'James Clear');
+      expect(text, 'Tiny changes.');
+      expect(
+        asked!.queryParameters['q'],
+        'intitle:"Atomic Habits" inauthor:"James Clear"',
+      );
+    });
+
+    test('a book page gets a description when it had none', () async {
+      final client = MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com') {
+          return _json({
+            'items': [
+              {
+                'volumeInfo': {'title': 'Seven', 'description': 'From Google.'},
+              },
+            ],
+          });
+        }
+        return _json({'description': 'From Open Library.'});
+      });
+      final info = await BookSearchService(client).communityInfo(
+        workKey: '/works/OL7W',
+        title: 'Seven',
+        needsDescription: true,
+      );
+      expect(info.description, 'From Google.');
+      expect(info.synopsis, 'From Open Library.');
+    });
+
+    test(
+      'a failed description lookup leaves only the description out',
+      () async {
+        final client = MockClient((request) async {
+          if (request.url.host == 'www.googleapis.com') {
+            return http.Response('busy', 503);
+          }
+          return _json({'description': 'From Open Library.'});
+        });
+        final info = await BookSearchService(client).communityInfo(
+          workKey: '/works/OL7W',
+          title: 'Seven',
+          needsDescription: true,
+        );
+        expect(info.description, isNull);
+        expect(info.synopsis, 'From Open Library.');
+        expect(info.error, isNull);
+      },
+    );
   });
 
   test('a result becomes a valid new book', () {

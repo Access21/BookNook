@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import '../../../core/services/network.dart';
 import '../../../core/utils/isbn.dart';
 import '../../../core/utils/languages.dart';
+import '../../../core/utils/text_keys.dart';
 import '../domain/book_search_result.dart';
 import '../domain/community_info.dart';
 
@@ -100,10 +101,7 @@ class BookSearchService {
       if (query != null) 'q': query,
       if (isbn != null) 'isbn': isbn,
       'limit': '20',
-      'fields':
-          'key,title,author_name,first_publish_year,isbn,'
-          'number_of_pages_median,cover_i,language,publisher,subject,'
-          'ratings_average,ratings_count',
+      'fields': openLibraryFields,
     });
     return parseOpenLibrary(await Network.getJson(_client, uri));
   }
@@ -233,63 +231,174 @@ class BookSearchService {
     if (docs is! List) {
       return const [];
     }
-    final results = <BookSearchResult>[];
-    for (final doc in docs) {
-      if (doc is! Map) {
-        continue;
-      }
-      final title = _string(doc['title']);
-      if (title == null) {
-        continue;
-      }
-      String? isbn10;
-      String? isbn13;
-      for (final value in _strings(doc['isbn'])) {
-        final normalized = Isbn.normalize(value);
-        if (isbn13 == null && Isbn.isValidIsbn13(normalized)) {
-          isbn13 = normalized;
-        } else if (isbn10 == null && Isbn.isValidIsbn10(normalized)) {
-          isbn10 = normalized;
-        }
-        if (isbn10 != null && isbn13 != null) {
-          break;
-        }
-      }
-      final key = _string(doc['key']);
-      final (average, ratings) = _rating(
-        doc['ratings_average'],
-        doc['ratings_count'],
-      );
-      final coverId = doc['cover_i'];
-      final year = doc['first_publish_year'];
-      final pages = doc['number_of_pages_median'];
-      final languages = _strings(doc['language']);
-      final publishers = _strings(doc['publisher']);
-      final subjects = _strings(doc['subject']);
-      results.add(
-        BookSearchResult(
-          source: SearchSource.openLibrary,
-          title: title,
-          authors: _strings(doc['author_name']),
-          isbn10: isbn10,
-          isbn13: isbn13,
-          publisher: publishers.isEmpty ? null : publishers.first,
-          publishedDate: year is int ? '$year' : null,
-          pageCount: pages is int && pages > 0 ? pages : null,
-          language: languages.isEmpty ? null : languageName(languages.first),
-          genre: subjects.isEmpty || subjects.first.length > 40
-              ? null
-              : subjects.first,
-          coverUrl: coverId is int && coverId > 0
-              ? 'https://covers.openlibrary.org/b/id/$coverId-L.jpg?default=false'
-              : null,
-          openLibraryKey: key != null && isWorkKey(key) ? key : null,
-          averageRating: average,
-          ratingsCount: ratings,
-        ),
-      );
+    return docs
+        .map(parseOpenLibraryDoc)
+        .whereType<BookSearchResult>()
+        .toList(growable: false);
+  }
+
+  /// Parses one Open Library work (from `search.json` or a trending
+  /// list), or returns null if it has no title.
+  static BookSearchResult? parseOpenLibraryDoc(Object? doc) {
+    if (doc is! Map) {
+      return null;
     }
-    return results;
+    final title = _string(doc['title']);
+    if (title == null) {
+      return null;
+    }
+    String? isbn10;
+    String? isbn13;
+    for (final value in _strings(doc['isbn'])) {
+      final normalized = Isbn.normalize(value);
+      if (isbn13 == null && Isbn.isValidIsbn13(normalized)) {
+        isbn13 = normalized;
+      } else if (isbn10 == null && Isbn.isValidIsbn10(normalized)) {
+        isbn10 = normalized;
+      }
+      if (isbn10 != null && isbn13 != null) {
+        break;
+      }
+    }
+    int? gutenbergId;
+    for (final value in _strings(doc['id_project_gutenberg'])) {
+      final number = int.tryParse(value);
+      if (number != null &&
+          number > 0 &&
+          (gutenbergId == null || number < gutenbergId)) {
+        gutenbergId = number;
+      }
+    }
+    final key = _string(doc['key']);
+    final (average, ratings) = _rating(
+      doc['ratings_average'],
+      doc['ratings_count'],
+    );
+    final coverId = doc['cover_i'];
+    final year = doc['first_publish_year'];
+    final pages = doc['number_of_pages_median'];
+    final languages = _strings(doc['language']);
+    final publishers = _strings(doc['publisher']);
+    final subjects = _strings(doc['subject']);
+    return BookSearchResult(
+      source: SearchSource.openLibrary,
+      title: title,
+      authors: _strings(doc['author_name']),
+      isbn10: isbn10,
+      isbn13: isbn13,
+      publisher: publishers.isEmpty ? null : publishers.first,
+      publishedDate: year is int ? '$year' : null,
+      pageCount: pages is int && pages > 0 ? pages : null,
+      language: languages.isEmpty ? null : languageName(languages.first),
+      genre: subjects.isEmpty || subjects.first.length > 40
+          ? null
+          : subjects.first,
+      coverUrl: coverId is int && coverId > 0
+          ? 'https://covers.openlibrary.org/b/id/$coverId-L.jpg?default=false'
+          : null,
+      openLibraryKey: key != null && isWorkKey(key) ? key : null,
+      averageRating: average,
+      ratingsCount: ratings,
+      gutenbergId: gutenbergId,
+    );
+  }
+
+  /// Fields asked of Open Library for each work in a list.
+  static const String openLibraryFields =
+      'key,title,author_name,first_publish_year,isbn,'
+      'number_of_pages_median,cover_i,language,publisher,subject,'
+      'ratings_average,ratings_count,id_project_gutenberg';
+
+  /// Books per page of the trending list.
+  static const int trendingPageSize = 32;
+
+  /// Trending pages that can be browsed.
+  static const int trendingMaxPages = 10;
+
+  /// A page (1-10) of the books most added to Open Library readers'
+  /// shelves this month: popular books of every kind, new and old.
+  Future<List<BookSearchResult>> trending(int page) async {
+    final safePage = page.clamp(1, trendingMaxPages);
+    final json = await Network.getJsonWithRetry(
+      _client,
+      Uri.https('openlibrary.org', '/trending/monthly.json', {
+        'limit': '$trendingPageSize',
+        'page': '$safePage',
+        'fields': openLibraryFields,
+      }),
+    );
+    if (json is! Map || json['works'] is! List) {
+      throw const NetworkException(NetworkErrorKind.badData);
+    }
+    return parseTrending(json);
+  }
+
+  /// Parses `/trending/{period}.json`: `{"works": [...]}`, skipping works
+  /// listed twice.
+  static List<BookSearchResult> parseTrending(Object? json) {
+    final works = json is Map ? json['works'] : null;
+    if (works is! List) {
+      return const [];
+    }
+    final seen = <String>{};
+    return [
+      for (final work in works)
+        if (parseOpenLibraryDoc(work) case final result?)
+          if (seen.add(result.openLibraryKey ?? result.dedupeKey)) result,
+    ];
+  }
+
+  /// The Google Books description of a book found elsewhere, matched by
+  /// title and author. Null when Google Books has no matching book.
+  Future<String?> googleDescription({
+    required String title,
+    String author = '',
+  }) async {
+    final cleanTitle = title.replaceAll('"', ' ').trim();
+    if (cleanTitle.isEmpty) {
+      return null;
+    }
+    final cleanAuthor = author.replaceAll('"', ' ').trim();
+    final query = [
+      'intitle:"$cleanTitle"',
+      if (cleanAuthor.isNotEmpty) 'inauthor:"$cleanAuthor"',
+    ].join(' ');
+    final json = await Network.getJson(
+      _client,
+      Uri.https('www.googleapis.com', '/books/v1/volumes', {
+        'q': query,
+        'maxResults': '5',
+        'printType': 'books',
+      }),
+    );
+    return pickDescription(parseGoogleBooks(json), title);
+  }
+
+  /// The description among [candidates] for the same title as [title]: an
+  /// exact title match first, otherwise a title that starts the same way
+  /// (such as "Dune" and "Dune: Deluxe Edition").
+  static String? pickDescription(
+    List<BookSearchResult> candidates,
+    String title,
+  ) {
+    final wanted = comparisonKey(title);
+    if (wanted.isEmpty) {
+      return null;
+    }
+    final described = candidates.where((c) => c.description != null);
+    for (final candidate in described) {
+      if (comparisonKey(candidate.title) == wanted) {
+        return candidate.description;
+      }
+    }
+    for (final candidate in described) {
+      final found = comparisonKey(candidate.title);
+      if (found.isNotEmpty &&
+          (found.startsWith(wanted) || wanted.startsWith(found))) {
+        return candidate.description;
+      }
+    }
+    return null;
   }
 
   /// Whether [key] looks like an Open Library work key (`/works/OL123W`).
@@ -370,7 +479,16 @@ class BookSearchService {
     String author = '',
     String? isbn13,
     String? isbn10,
+    bool needsDescription = false,
   }) async {
+    // A missing description comes from Google Books; a failure there only
+    // leaves it out.
+    final description = needsDescription
+        ? googleDescription(
+            title: title,
+            author: author,
+          ).then<String?>((text) => text, onError: (Object _) => null)
+        : Future<String?>.value();
     final key = workKey != null && isWorkKey(workKey)
         ? workKey
         : await findWorkKey(
@@ -380,16 +498,18 @@ class BookSearchService {
             isbn10: isbn10,
           );
     if (key == null) {
-      return const CommunityInfo();
+      return CommunityInfo(description: await description);
     }
     final answers = await Future.wait<Object?>([
       openLibraryRatings(key),
       openLibrarySynopsis(key),
+      description,
     ]);
     return CommunityInfo(
       workKey: key,
       ratings: answers[0] as RatingSummary?,
       synopsis: answers[1] as String?,
+      description: answers[2] as String?,
     );
   }
 

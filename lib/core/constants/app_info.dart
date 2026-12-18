@@ -7,8 +7,8 @@
 abstract final class AppInfo {
   static const String name = 'BookNook';
   static const String tagline = 'Every page is a little adventure.';
-  static const String version = '1.3.1';
-  static const int buildNumber = 6;
+  static const String version = '1.4.0';
+  static const int buildNumber = 7;
   static const String applicationId = 'com.access21.booknook';
 
   static String get fullVersion => '$version ($buildNumber)';
